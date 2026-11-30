@@ -6,6 +6,8 @@ import AuthBrand from "./AuthBrand";
 import { useTheme } from "../theme/ThemeProvider";
 import { ROUTES } from "../config/routes";
 import "./authshell.css";
+import { AuthHolidayDecor, HolidayCardGarland } from "./holiday/HolidayDecor";
+import { useHolidayOn } from "./holiday/useHolidayOn";
 
 // ---------------------------------------------------------------------------
 // The frame every public account page sits in: sign in, request access,
@@ -25,6 +27,8 @@ const CIRCLES = 10;
 const AuthShell = ({ title, intro, children, width = 420, footer, assistant }) => {
   const { token } = antdTheme.useToken();
   const { isDark, toggleMode } = useTheme();
+  // Christmas decorations, Dec 1 – Jan 6, unless an administrator turned them off.
+  const holidayOn = useHolidayOn();
 
   // Published as variables so the stylesheet can use them without every
   // element carrying an inline style, and without a second colour palette.
@@ -50,9 +54,11 @@ const AuthShell = ({ title, intro, children, width = 420, footer, assistant }) =
           <span key={i} className="auth-shell-circle" />
         ))}
       </div>
+      {holidayOn && <AuthHolidayDecor />}
 
       <main className="auth-shell-main">
         <section className="auth-card" aria-labelledby={title ? "auth-card-title" : undefined}>
+          {holidayOn && <HolidayCardGarland />}
           <Tooltip title={isDark ? "Switch to light theme" : "Switch to dark theme"}>
             <Button
               type="text"
@@ -66,7 +72,7 @@ const AuthShell = ({ title, intro, children, width = 420, footer, assistant }) =
 
           <header className="auth-card-head">
             <Link to={ROUTES.landing} className="auth-card-brand" aria-label="Back to the public site">
-              <AuthBrand size="md" />
+              <AuthBrand size="md" holiday={holidayOn} />
             </Link>
             <p className="auth-card-product">E-Universe</p>
             <p className="auth-card-tagline">Unified Information and Records Management System</p>
