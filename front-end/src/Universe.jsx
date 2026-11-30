@@ -89,6 +89,8 @@ import visibleInterval from "./shared/visibleInterval";
 import { getVeraFixesPending, getVeraRepairs } from "./modules/vera/veraService";
 import { getSocket, initializeSocket } from "./api/socketService";
 import { fetchChatSummary, fetchDesk as fetchPortalDesk } from "./modules/portal/portalService";
+import { HeaderLanterns } from "./components/holiday/HolidayDecor";
+import { useHolidayOn } from "./components/holiday/useHolidayOn";
 
 const { Header, Content } = Layout;
 
@@ -128,6 +130,8 @@ const Universe = () => {
   // entitlement on every request.
   const [capabilities, setCapabilities] = useState({});
   const [domains, setDomains] = useState([]);
+  // Christmas decorations, Dec 1 – Jan 6, unless an administrator turned them off.
+  const holidayOn = useHolidayOn();
   const [storageContainers, setStorageContainers] = useState([]);
   const [provinces, setProvinces] = useState([]);
   // The ERMS unit ("System") on the account, the units this person may see,
@@ -595,6 +599,7 @@ const Universe = () => {
             <Layout>
               <Header className={`header-container ${theme}-theme`}>
                 <div className="header-content">
+                  {holidayOn && <HeaderLanterns height={64} />}
                   {/* On a phone the navigation is a drawer: this opens it. */}
                   {screen.phone && (
                     <Button
@@ -969,7 +974,7 @@ const Universe = () => {
                   </Route>
                   <Route
                     path="settings/general"
-                    element={<GeneralSettings theme={theme} />}
+                    element={<GeneralSettings theme={theme} isAdmin={domains.includes("admin")} />}
                   />
                   <Route
                     path="settings"

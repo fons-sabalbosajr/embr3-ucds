@@ -2,6 +2,7 @@ import React from "react";
 import embLogo from "../assets/emblogo.svg";
 import bagongPilipinas from "../assets/bagongpilipinas.png";
 import "./authbrand.css";
+import { HolidayLogo } from "./holiday/HolidayDecor";
 
 /**
  * The official seal pairing used across the public pages: the EMB Region III
@@ -16,10 +17,13 @@ import "./authbrand.css";
 // natural sizes (the EMB seal is 1500 px square).
 const SIZE_CLASS = { sm: "auth-brand--sm", md: "auth-brand--md", lg: "auth-brand--lg" };
 
-const AuthBrand = ({ size = "md", showText = true, className = "" }) => (
+// `holiday` puts a Santa hat on the EMB mark (the sign-in pages, in season).
+const AuthBrand = ({ size = "md", showText = true, className = "", holiday = false }) => (
   <div className={`auth-brand ${SIZE_CLASS[size] || SIZE_CLASS.md} ${className}`.trim()}>
     <div className="auth-brand-marks">
-      <img src={embLogo} alt="Environmental Management Bureau" className="auth-brand-emb" />
+      <HolidayLogo on={holiday}>
+        <img src={embLogo} alt="Environmental Management Bureau" className="auth-brand-emb" />
+      </HolidayLogo>
       <span className="auth-brand-divider" aria-hidden="true" />
       <img src={bagongPilipinas} alt="Bagong Pilipinas" className="auth-brand-bp" />
     </div>

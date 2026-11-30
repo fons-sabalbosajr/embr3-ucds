@@ -33,6 +33,10 @@ export default {
             // own from JavaScript; without this its stylesheet was dropped
             // whole and the map's tiles fell apart in production.
             /^leaflet-/,
+            // The Christmas decorations (components/holiday) build a few class
+            // names from props, e.g. `auth-holiday-parols-${side}`.
+            /^holiday-/,
+            /^auth-holiday/,
           ],
         },
         // Extract identifier-shaped tokens rather than everything between

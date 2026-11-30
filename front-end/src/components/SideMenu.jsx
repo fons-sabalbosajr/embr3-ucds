@@ -26,6 +26,8 @@ import {
   PlusOutlined,
 } from "@ant-design/icons";
 import { Link, useNavigate, useLocation } from "react-router-dom";
+import { HolidayGarland, HolidaySiderLayer } from "./holiday/HolidayDecor";
+import { useHolidayOn } from "./holiday/useHolidayOn";
 // Known boundary debt: the shared layout drives province selection, but the
 // province state lives in a UCDS-owned context that also fetches the register.
 // The fix is to lift "currently selected province" into shared navigation state
@@ -76,6 +78,8 @@ const HEALTHCARE_ROUTE = "Healthcare_Industries";
  */
 const SideMenu = ({ theme, currentUser, collapsed, setCollapsed, mobile = false }) => {
   const [siderWidth, setSiderWidth] = useState(230);
+  // Christmas decorations, Dec 1 – Jan 6, unless an administrator turned them off.
+  const holidayOn = useHolidayOn();
   const [openKeys, setOpenKeys] = useState([]);
   const [currentProvince, setCurrentProvinceState] = useState(null);
   // Year containers and what each year's folder holds, for the Universe
@@ -930,8 +934,12 @@ const SideMenu = ({ theme, currentUser, collapsed, setCollapsed, mobile = false 
       width={mobile ? 264 : 220} // expanded
       collapsedWidth={mobile ? 0 : 68} // collapsed; on a phone, out of sight
       trigger={null}
+      // `isolation` keeps the holiday snow layer behind the logo and menu.
+      style={{ isolation: "isolate" }}
     >
-      <Logo theme={theme} collapsed={collapsed} />
+      {holidayOn && <HolidaySiderLayer />}
+      <Logo theme={theme} collapsed={collapsed} holiday={holidayOn} />
+      {holidayOn && <HolidayGarland />}
 
       {!mobile && (
         // Styled like the theme toggle in the header: the header surface with

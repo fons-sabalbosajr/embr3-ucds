@@ -103,6 +103,10 @@ const PUBLIC_ROUTES = new Set([
   // rate limited by address (controllers/veraController.js).
   'GET /api/vera/public-status',
   'POST /api/vera/public-chat',
+  // Whether the Christmas decorations are on (Dec 1 – Jan 6), for the sign-in
+  // pages: returns only { enabled }; changing it is admin-only
+  // (routes/holidayRoutes.js).
+  'GET /api/public/holiday-decor',
   // The E-Universe Document Portal's public page (/e-universe/document-portal):
   // people without an account ask for a scanned document and read it once
   // the unit that keeps it approves. Rate limited by address; a browser

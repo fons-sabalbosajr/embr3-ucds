@@ -2,16 +2,20 @@ import React from "react";
 import "./logo.css";
 // The Bureau's seal is E-Universe's official logo, as on the public pages.
 import embLogo from "../assets/emblogo.svg";
+import { HolidayLogo } from "./holiday/HolidayDecor";
 
-const Logo = ({ theme, collapsed }) => {
+// `holiday` puts a Santa hat on the mark (the Christmas season).
+const Logo = ({ theme, collapsed, holiday = false }) => {
   return (
     <div className={`logo${collapsed ? " collapsed" : ""}`}>
       <div className="logo-icon-row">
-        <img
-          src={embLogo}
-          alt="E-Universe — Environmental Management Bureau"
-          className={`logo-icon-img${collapsed ? " collapsed" : ""}`}
-        />
+        <HolidayLogo on={holiday}>
+          <img
+            src={embLogo}
+            alt="E-Universe — Environmental Management Bureau"
+            className={`logo-icon-img${collapsed ? " collapsed" : ""}`}
+          />
+        </HolidayLogo>
         {!collapsed && (
           <div
             className={`logo-icon-text ${theme === "light" ? "light-theme" : "dark-theme"}`}

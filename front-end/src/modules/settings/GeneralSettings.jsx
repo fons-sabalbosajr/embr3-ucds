@@ -1,4 +1,6 @@
+import { useEffect, useState } from "react";
 import { useSearchParams } from "react-router-dom";
+import axios from "axios";
 import {
   Button,
   Card,
@@ -6,6 +8,7 @@ import {
   Radio,
   Segmented,
   Space,
+  Switch,
   Tabs,
   Tag,
   Tooltip,
@@ -20,6 +23,8 @@ import {
   SunOutlined,
 } from "@ant-design/icons";
 import { useTheme } from "../../theme/ThemeProvider";
+import { API_BASE } from "../../config/api";
+import { refreshHolidayDecorSetting } from "../../components/holiday/useHolidayDecorSetting";
 import "./generalsettings.css";
 
 const { Text, Paragraph, Title } = Typography;
@@ -108,7 +113,62 @@ const Section = ({ title, hint, children }) => (
   </div>
 );
 
-const GeneralSettings = () => {
+/**
+ * Christmas decorations: one switch for everyone, so administrators only (the
+ * server's requireDomain('admin')). Saved at once — unlike the rest of this
+ * page, it is not a personal preference.
+ */
+const HolidayDecorCard = () => {
+  const [enabled, setEnabled] = useState(null);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState("");
+
+  useEffect(() => {
+    axios
+      .get(`${API_BASE}/public/holiday-decor`, { withCredentials: true })
+      .then(({ data }) => setEnabled(data?.enabled !== false))
+      .catch(() => setEnabled(true));
+  }, []);
+
+  const save = async (next) => {
+    setSaving(true);
+    setError("");
+    try {
+      await axios.put(`${API_BASE}/admin/holiday-decor`, { enabled: next }, { withCredentials: true });
+      setEnabled(next);
+      refreshHolidayDecorSetting(next);
+    } catch (err) {
+      setError(err?.response?.data?.message || "Could not save. Try again.");
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <Card className="general-settings" style={{ marginTop: 16 }}>
+      <Title level={5} style={{ margin: 0 }}>
+        Christmas decorations
+      </Title>
+      <Paragraph type="secondary" style={{ margin: "4px 0 12px" }}>
+        Snow in the sidebar, parols in the header and a decorated sign-in page, for everyone. They show only from Dec 1 to Jan 6.
+      </Paragraph>
+      <Space align="center" wrap>
+        <Switch
+          checked={enabled !== false}
+          loading={enabled === null || saving}
+          onChange={save}
+          checkedChildren="On"
+          unCheckedChildren="Off"
+          aria-label="Christmas decorations"
+        />
+        <Text>{enabled === false ? "Off for everyone" : "On for everyone"}</Text>
+        {error && <Text type="danger">{error}</Text>}
+      </Space>
+    </Card>
+  );
+};
+
+const GeneralSettings = ({ isAdmin = false }) => {
   const {
     mode,
     setMode,
@@ -266,6 +326,7 @@ const GeneralSettings = () => {
   ];
 
   return (
+    <>
     <Card className="general-settings" styles={{ body: { paddingTop: 8 } }}>
       <div className="general-settings-intro">
         <Title level={4} style={{ margin: 0 }}>
@@ -287,6 +348,8 @@ const GeneralSettings = () => {
         }
       />
     </Card>
+    {isAdmin && <HolidayDecorCard />}
+    </>
   );
 };
 
