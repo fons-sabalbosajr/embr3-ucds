@@ -15,6 +15,8 @@ import { UCDS_ACCENT } from "../ucdsColors";
 import Drafts from "./reports/drafts/ReportDrafts";
 import EstablishmentRecordsPanel from "../components/EstablishmentRecordsPanel";
 import FitToHeight from "./tabpanes/FitToHeight";
+import LegalServices from "./tabpanes/LegalInfo/LegalServices";
+import { hasLegal } from "./tabpanes/LegalInfo/legalFields";
 import {
   fetchRecordDetailsBySortKey,
   checkExistingLogsByEccCnc,
@@ -407,6 +409,23 @@ const getProvincePermissionKey = (provinceNameFromRecord) => {
                         handleSaveChanges(showNotification);
                       }}
                     />
+                  </FitToHeight>
+                ),
+              },
+              // The Legal Services Unit's part: NOV, violations, technical
+              // conference, order, payment (the workbooks' LEGAL SERVICES UNIT
+              // band). A dot on the tab when the record holds any of it.
+              {
+                key: "5",
+                label: (
+                  <span>
+                    Legal Services
+                    {hasLegal(editedRecord) && <span className="ucds-tab-dot" aria-label="has legal records" />}
+                  </span>
+                ),
+                children: (
+                  <FitToHeight min={1}>
+                    <LegalServices editedRecord={editedRecord} handleChange={handleChange} isEditing={isEditing} />
                   </FitToHeight>
                 ),
               },
