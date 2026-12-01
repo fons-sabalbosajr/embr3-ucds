@@ -42,7 +42,7 @@ const num = (v) => {
 const inRange = (v, [a, b]) => v != null && v >= a && v <= b;
 
 async function main() {
-  if (!(YEAR >= 2027) || !BACKUP) {
+  if (!(YEAR >= 2026) || !BACKUP) {
     console.error('Give --year and --backup (the register as it was, from scripts/backup-collections.js).');
     process.exit(1);
   }

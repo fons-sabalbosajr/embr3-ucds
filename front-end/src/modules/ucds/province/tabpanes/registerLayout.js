@@ -10,7 +10,9 @@ import { getActiveYear } from "../../../../context/YearContext";
 // report, "reported to CO", and Manila Bay as ✔/✘ in `mbu_area`.
 // ---------------------------------------------------------------------------
 
-export const RAW_LAYOUT_FROM = 2027;
+// 2026 too since 1 Dec 2026: its register was reloaded from the Planning
+// Unit's 2026 workbooks, on the same template (ucds-data-2026).
+export const RAW_LAYOUT_FROM = 2026;
 
 /** True when the record belongs to a register loaded from the RAW workbooks. */
 export const isRawLayout = (record) => Number(record?.year || getActiveYear() || 0) >= RAW_LAYOUT_FROM;

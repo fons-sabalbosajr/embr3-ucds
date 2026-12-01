@@ -156,10 +156,16 @@ describe('VERA and the underscored place names', () => {
 });
 
 describe('the year menus', () => {
-  it('hold only the Monitoring Plan and the Survey', async () => {
+  it('hold only the Monitoring Plan and the Survey before 2026, and every spreadsheet from 2026', async () => {
     const scan = await datasetService.scanFolders();
-    for (const { datasets } of Object.values(scan)) {
+    for (const { year, datasets } of Object.values(scan)) {
+      if (year >= 2026) continue;
       for (const d of datasets) expect(d.kind === 'monitoring-plan' || /survey/i.test(d.label)).toBe(true);
+    }
+    // At most one Monitoring Plan a year, and one menu per key.
+    for (const { datasets } of Object.values(scan)) {
+      expect(datasets.filter((d) => d.kind === 'monitoring-plan').length).toBeLessThanOrEqual(1);
+      expect(new Set(datasets.map((d) => d.key)).size).toBe(datasets.length);
     }
   });
 });
