@@ -1,0 +1,53 @@
+/* The Legal Services tab (LegalServices.jsx), on the record form's sections
+   (recordform.css): the case's progress across the top, then the sections. */
+
+.ls .ls-progress {
+  padding: 14px 18px;
+}
+.ls .ls-progress .ant-steps-item-description {
+  font-size: 12px !important;
+  font-variant-numeric: tabular-nums;
+}
+
+/* The record window's tab: a small dot when the record holds legal records. */
+.ucds-tab-dot {
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  margin-left: 6px;
+  border-radius: 50%;
+  background: #cf1322;
+  vertical-align: middle;
+}
+
+/* The violations under each law, as tags that wrap. */
+.ls .ls-violations {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 0;
+  padding-top: 2px;
+}
+.ls .ls-violations .ant-tag {
+  font-size: 12.5px;
+  line-height: 20px;
+  white-space: normal;
+}
+
+/* A Drive folder: a link with its site beside it. */
+.ls .ls-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.ls .ls-link-host {
+  font-size: 11.5px;
+  opacity: 0.6;
+}
+.ls .ls-iis {
+  margin-right: 10px;
+}
+
+/* An amount over several lines (one cell holding several payments). */
+.ls .rf-value {
+  white-space: pre-line;
+}

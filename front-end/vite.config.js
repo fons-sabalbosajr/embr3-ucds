@@ -11,6 +11,22 @@ import path from 'node:path'
 export default defineConfig(({ command, isPreview }) => ({
   base: process.env.VITE_BASE || (command === 'build' || isPreview ? '/e-universe/' : '/'),
   plugins: [react()],
+  build: {
+    rollupOptions: {
+      output: {
+        // The PDF viewer's worker comes from pdfjs-dist as a .mjs file. The
+        // VPS's nginx has no type for .mjs and sends it as
+        // application/octet-stream, which a browser will not run as a module
+        // ("Setting up fake worker failed: Failed to fetch dynamically
+        // imported module … pdf.worker.min-….mjs", 1 Dec 2026). Emitted as
+        // .js it is served as JavaScript, by nginx and by vite preview alike.
+        assetFileNames: (asset) => {
+          const name = asset.names?.[0] || asset.name || '';
+          return /\.mjs$/i.test(name) ? 'assets/[name]-[hash].js' : 'assets/[name]-[hash][extname]';
+        },
+      },
+    },
+  },
   define: {
     'process.env': {}
   },
