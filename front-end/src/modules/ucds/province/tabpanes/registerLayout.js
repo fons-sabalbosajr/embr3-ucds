@@ -47,5 +47,5 @@ export const iisNumbersOf = (v) =>
     .map((x) => x.trim())
     .filter((x) => x && !/^(n\/?a|none|-)$/i.test(x));
 
-/** An IIS transaction number's page in the EMB IIS document tracker. */
-export const iisTrackerUrl = (no) => `https://iis.emb.gov.ph/embis/dms/documents/tracker/?trn_no=${encodeURIComponent(no)}`;
+/** An IIS transaction number's link: the One EMB document tracker (shared/iisLink.js). */
+export { iisTrackerUrl } from "../../../../shared/iisLink";

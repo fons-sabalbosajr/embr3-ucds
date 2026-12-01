@@ -1,3 +1,4 @@
+import { iisLinkProps } from "../../shared/iisLink";
 import React, { useState, useEffect, useMemo } from "react";
 import {
   Calendar,
@@ -350,11 +351,7 @@ const SystemCalendar = ({ theme }) => {
     const trimmedIisNo = iisNo.trim();
     return (
       <a
-        href={`https://iis.emb.gov.ph/embis/dms/documents/tracker/?trn_no=${encodeURIComponent(
-          trimmedIisNo
-        )}`}
-        target="_blank"
-        rel="noopener noreferrer"
+        {...iisLinkProps(trimmedIisNo)}
       >
         {trimmedIisNo}
       </a>

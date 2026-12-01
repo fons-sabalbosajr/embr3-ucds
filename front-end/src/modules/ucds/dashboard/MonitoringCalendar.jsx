@@ -1,3 +1,4 @@
+import { iisLinkProps } from "../../../shared/iisLink";
 import { useMemo, useState } from "react";
 import { Button, Card, Empty, Input, Modal, Segmented, Space, Spin, Table, Tag, Tooltip, Typography } from "antd";
 import { CalendarOutlined, LeftOutlined, RightOutlined, SearchOutlined } from "@ant-design/icons";
@@ -96,7 +97,7 @@ function VisitsTable({ rows }) {
               iisLinks(r).length ? (
                 <div className="mc-iis">
                   {iisLinks(r).map((n) => (
-                    <a key={n} href={`https://iis.emb.gov.ph/embis/dms/documents/tracker/?trn_no=${encodeURIComponent(n)}`} target="_blank" rel="noopener noreferrer">
+                    <a key={n} {...iisLinkProps(n)}>
                       {n}
                     </a>
                   ))}
