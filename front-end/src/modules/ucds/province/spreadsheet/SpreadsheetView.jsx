@@ -9,7 +9,8 @@ import { updateUcdsDataBySortKey } from "../../../../api/provinceService";
 import { message } from "../../../../shared/feedback";
 import { copyText } from "../../../../shared/copyText";
 import { isRawLayout } from "../tabpanes/registerLayout";
-import { TEMPLATE_FIELDS, TEMPLATE_GROUPS, TEMPLATE_HEALTHCARE_FIELDS, TEMPLATE_WORKING_SET } from "./templateFields";
+import { getActiveYear } from "../../../../context/YearContext";
+import { templateFor } from "./templateFields";
 import "./spreadsheet.css";
 
 const { Text } = Typography;
@@ -141,9 +142,11 @@ export default function SpreadsheetView({ open, onClose, rows = [], rawIis = {},
   // The year's own columns: from 2027 the Monitoring Plan template's, in its
   // order and every one on the screen from the start; up to 2026 the working set.
   const raw = isRawLayout(rows[0]);
-  const FIELDS = raw ? (/^health/i.test(province) ? TEMPLATE_HEALTHCARE_FIELDS : TEMPLATE_FIELDS) : LEGACY_FIELDS;
-  const GROUPS = raw ? TEMPLATE_GROUPS : LEGACY_GROUPS;
-  const WORKING_SET = raw ? TEMPLATE_WORKING_SET : LEGACY_DEFAULT_ALL;
+  // The template as the rows' year writes it (2026's is 2027's a year earlier).
+  const template = raw ? templateFor(rows[0]?.year || getActiveYear(), /^health/i.test(province)) : null;
+  const FIELDS = raw ? template.fields : LEGACY_FIELDS;
+  const GROUPS = raw ? template.groups : LEGACY_GROUPS;
+  const WORKING_SET = raw ? template.workingSet : LEGACY_DEFAULT_ALL;
   const DEFAULT_ALL = raw ? FIELDS.map((f) => f.key) : LEGACY_DEFAULT_ALL;
   // What leads each sheet and is frozen: the template has the proponent before the title.
   const lead = raw ? LEAD_TEMPLATE : LEAD_LEGACY;
