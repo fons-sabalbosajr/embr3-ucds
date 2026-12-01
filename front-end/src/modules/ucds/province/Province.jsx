@@ -1,3 +1,4 @@
+import { iisLinkProps } from "../../../shared/iisLink";
 import MonitoringPlanFilters, { EMPTY_FILTERS, matchesFilters } from "./MonitoringPlanFilters";
 import React, {
   lazy,
@@ -10,7 +11,7 @@ import React, {
 } from "react";
 import { useParams } from "react-router-dom";
 import { ROUTES } from "../../../config/routes";
-import { isRawLayout, iisNumbersOf, iisTrackerUrl } from "./tabpanes/registerLayout";
+import { isRawLayout, iisNumbersOf } from "./tabpanes/registerLayout";
 import {
   Table,
   Button,
@@ -1315,11 +1316,7 @@ const Province = ({ theme, currentUser }) => {
                       style={{ color: "#1890ff", marginRight: 4 }}
                     />
                     <a
-                      href={`https://iis.emb.gov.ph/embis/dms/documents/tracker/?trn_no=${encodeURIComponent(
-                        iis.trim()
-                      )}`}
-                      target="_blank"
-                      rel="noopener noreferrer"
+                      {...iisLinkProps(iis.trim())}
                       style={{ color: "#1890ff", textDecoration: "none" }}
                     >
                       {iis.trim()}
@@ -1346,11 +1343,7 @@ const Province = ({ theme, currentUser }) => {
                       style={{ color: "#52c41a", marginRight: 4 }}
                     />
                     <a
-                      href={`https://iis.emb.gov.ph/embis/dms/documents/tracker/?trn_no=${encodeURIComponent(
-                        iis.trim()
-                      )}`}
-                      target="_blank"
-                      rel="noopener noreferrer"
+                      {...iisLinkProps(iis.trim())}
                       style={{ color: "#52c41a", textDecoration: "none" }}
                     >
                       {iis.trim()}
@@ -1374,9 +1367,7 @@ const Province = ({ theme, currentUser }) => {
                       <span style={{ display: "block", lineHeight: "1.2" }}>
                         <TagsOutlined style={{ color: "#722ed1", marginRight: 4 }} />
                         <a
-                          href={`https://iis.emb.gov.ph/embis/dms/documents/tracker/?trn_no=${encodeURIComponent(iis.trim())}`}
-                          target="_blank"
-                          rel="noopener noreferrer"
+                          {...iisLinkProps(iis.trim())}
                           style={{ color: "#722ed1", textDecoration: "none" }}
                         >
                           {iis.trim()}
@@ -1395,7 +1386,7 @@ const Province = ({ theme, currentUser }) => {
                 <Tooltip key={iis} title={<div style={{ fontSize: "10px" }}>2027 IIS reference no.</div>} color="#08979c">
                   <span style={{ display: "block", lineHeight: "1.2" }}>
                     <TagsOutlined style={{ color: "#08979c", marginRight: 4 }} />
-                    <a href={iisTrackerUrl(iis)} target="_blank" rel="noopener noreferrer" style={{ color: "#08979c", textDecoration: "none" }}>
+                    <a {...iisLinkProps(iis)} style={{ color: "#08979c", textDecoration: "none" }}>
                       {iis}
                     </a>
                   </span>

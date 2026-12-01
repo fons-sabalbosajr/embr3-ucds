@@ -1,3 +1,4 @@
+import { iisLinkProps } from "../../../../../shared/iisLink";
 import { useEffect, useMemo } from "react";
 import { Input, Select } from "antd";
 import { useQuery } from "@tanstack/react-query";
@@ -7,7 +8,7 @@ import dayjs from "dayjs";
 import "./focalperson.css";
 import { Columns, Field, Section, Stack, Value } from "../RecordForm";
 import SuggestInput from "../SuggestInput";
-import { isRawLayout, isYes, iisNumbersOf, iisTrackerUrl, INSPECTION_TYPES, PROJECT_STATUSES, SECTIONS, PISMU_STAFF as TEMPLATE_PISMU_STAFF, RECOMMENDATIONS as TEMPLATE_RECOMMENDATIONS, REPORTED_TO_CO } from "../registerLayout";
+import { isRawLayout, isYes, iisNumbersOf, INSPECTION_TYPES, PROJECT_STATUSES, SECTIONS, PISMU_STAFF as TEMPLATE_PISMU_STAFF, RECOMMENDATIONS as TEMPLATE_RECOMMENDATIONS, REPORTED_TO_CO } from "../registerLayout";
 import { FullDate, MonthOnly, MonthRange, IisInput, IisEntries, IisAllYearsList } from "../DateInputs";
 import SectionInCharged from "../../../../../components/Autocomplete/SectionInCharge";
 import Inspector from "../../../../../components/Autocomplete/Inspectors";
@@ -81,7 +82,7 @@ const IisList = ({ value }) => {
     <ul className="rf-iis-list">
       {nos.map((no) => (
         <li key={no}>
-          <a href={iisTrackerUrl(no)} target="_blank" rel="noopener noreferrer" title="Open in the IIS document tracker">
+          <a {...iisLinkProps(no)}>
             <LinkOutlined /> {no}
           </a>
         </li>

@@ -1,9 +1,10 @@
+import { iisLinkProps } from "../../../../shared/iisLink";
 import { useContext, useEffect, useMemo, useState } from "react";
 import { AutoComplete, Button, DatePicker, Input, Select, Typography } from "antd";
 import { DeleteOutlined, LinkOutlined, PlusOutlined } from "@ant-design/icons";
 import dayjs from "dayjs";
 import customParseFormat from "dayjs/plugin/customParseFormat";
-import { iisNumbersOf, iisTrackerUrl } from "./registerLayout";
+import { iisNumbersOf } from "./registerLayout";
 import { DataContext } from "../DataContext";
 
 dayjs.extend(customParseFormat);
@@ -135,7 +136,7 @@ function EntryLinks({ entry }) {
   for (const m of entry.matchAll(IIS_NO_ALL)) {
     if (m.index > last) parts.push(entry.slice(last, m.index));
     parts.push(
-      <a key={m.index} href={iisTrackerUrl(m[0])} target="_blank" rel="noopener noreferrer" title="Open in the IIS document tracker">
+      <a key={m.index} {...iisLinkProps(m[0])}>
         <LinkOutlined /> {m[0]}
       </a>
     );
@@ -284,7 +285,7 @@ export function IisEntries({ record, onChange }) {
                 status={mismatch ? "warning" : undefined}
                 suffix={
                   IIS_NO.test(row.ref) ? (
-                    <a href={iisTrackerUrl(IIS_NO.exec(row.ref)[0])} target="_blank" rel="noopener noreferrer" title="Open in the IIS document tracker" onMouseDown={(e) => e.preventDefault()}>
+                    <a {...iisLinkProps(IIS_NO.exec(row.ref)[0])} onMouseDown={(e) => e.preventDefault()}>
                       <LinkOutlined />
                     </a>
                   ) : (
@@ -335,7 +336,7 @@ export function IisInput({ value, onChange, placeholder = "One IIS no. per line"
       {nos.length > 0 && (
         <div className="rf-iis-chips">
           {nos.map((no) => (
-            <a key={no} href={iisTrackerUrl(no)} target="_blank" rel="noopener noreferrer" title="Open in the IIS document tracker">
+            <a key={no} {...iisLinkProps(no)}>
               <LinkOutlined /> {no}
             </a>
           ))}

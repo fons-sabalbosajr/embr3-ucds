@@ -1,10 +1,11 @@
+import { iisLinkProps } from "../../../../../shared/iisLink";
 import { Input, Select, Steps, Tag, Typography } from "antd";
 import { LinkOutlined } from "@ant-design/icons";
 import dayjs from "dayjs";
 import customParseFormat from "dayjs/plugin/customParseFormat";
 import { Columns, Field, Section, Stack, Value } from "../RecordForm";
 import { FullDate } from "../DateInputs";
-import { iisNumbersOf, iisTrackerUrl, isYes } from "../registerLayout";
+import { iisNumbersOf, isYes } from "../registerLayout";
 import { hasLegal } from "./legalFields";
 import "./legalservices.css";
 
@@ -169,7 +170,7 @@ const LegalServices = ({ editedRecord, handleChange, isEditing }) => {
                 <Value mono>
                   {iisNumbersOf(r.iis_no_nov).length
                     ? iisNumbersOf(r.iis_no_nov).map((no) => (
-                        <a key={no} href={iisTrackerUrl(no)} target="_blank" rel="noopener noreferrer" className="ls-iis">
+                        <a key={no} {...iisLinkProps(no)} className="ls-iis">
                           {no}
                         </a>
                       ))
