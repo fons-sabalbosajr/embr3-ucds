@@ -16,27 +16,12 @@ import ReportType from "../../../../../components/Autocomplete/ReportType";
 import InspectionType from "../../../../../components/Autocomplete/InspectionType";
 import WWTFType from "../../../../../components/Autocomplete/WWTFType";
 import ProjectStatus from "../../../../../components/Autocomplete/ProjectStatus";
+import { useWorkCalendar } from "../../../references/useWorkCalendar";
 
 
-function calculateWeekdayDiff(startDate, endDate) {
-  const startDayjs = dayjs(startDate);
-  const endDayjs = dayjs(endDate);
-  const totalDays = endDayjs.diff(startDayjs, "day");
-  let weekendDays = 0;
-
-  for (let i = 0; i < totalDays; i++) {
-    const day = startDayjs.add(i, "day");
-    const dayOfWeek = day.day(); // 0 = Sunday, 1 = Monday, ..., 6 = Saturday
-    if (dayOfWeek === 0 || dayOfWeek === 6) {
-      // Sunday or Saturday
-      weekendDays++;
-    }
-  }
-
-  const weekdayDiff = Math.max(1, totalDays - weekendDays);
-  const dayString = weekdayDiff === 1 ? " day" : " days";
-  return `${weekdayDiff}${dayString}`;
-}
+// The day counts (days_dmds, days_drds) follow the year's data references —
+// weekends, holidays and suspensions, the workbook's rule — through
+// useWorkCalendar (Universe Central DB › Settings › Data references).
 
 const padZero = (num) => (num < 10 ? "0" : "") + num;
 
@@ -100,6 +85,7 @@ const IisList = ({ value }) => {
 
 const FocalPerson = ({ editedRecord, handleChange, isEditing, currentUser }) => {
   const raw = isRawLayout(editedRecord);
+  const { days } = useWorkCalendar({ city: editedRecord?.city, province: editedRecord?.province });
 
   // Every value is read from the record itself — no copy kept here — so
   // Cancel, which puts the record back, puts the cards back too.
@@ -114,17 +100,17 @@ const FocalPerson = ({ editedRecord, handleChange, isEditing, currentUser }) => 
   // to read it no longer changes it.
   useEffect(() => {
     if (!isEditing) return;
-    const next = formattedDateMonitored && formattedDateRouted ? calculateWeekdayDiff(formattedDateMonitored, formattedDateRouted) : "";
+    const next = formattedDateMonitored && formattedDateRouted ? days(formattedDateMonitored, formattedDateRouted) : "";
     if ((editedRecord?.days_dmds ?? "") !== next) handleChange("days_dmds", next);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isEditing, formattedDateMonitored, formattedDateRouted]);
+  }, [isEditing, formattedDateMonitored, formattedDateRouted, days]);
 
   useEffect(() => {
     if (!isEditing) return;
-    const next = formattedDateRouted && formattedDateSigned ? calculateWeekdayDiff(formattedDateRouted, formattedDateSigned) : "";
+    const next = formattedDateRouted && formattedDateSigned ? days(formattedDateRouted, formattedDateSigned) : "";
     if ((editedRecord?.days_drds ?? "") !== next) handleChange("days_drds", next);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isEditing, formattedDateRouted, formattedDateSigned]);
+  }, [isEditing, formattedDateRouted, formattedDateSigned, days]);
 
   // Wastewater, up to 2026: the BOD worked out from the employees and the WWTF.
   const empNoTotal = editedRecord?.emp_total ?? "";

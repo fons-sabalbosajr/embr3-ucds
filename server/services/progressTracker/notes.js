@@ -15,7 +15,7 @@ const fmt = (n) => new Intl.NumberFormat('en-PH').format(n ?? 0);
 // The tracker's groups as the Planning Unit names them.
 const GROUP_LABEL = { province: 'Monitoring Plan', healthcare: 'Healthcare & special lists', other: 'Other lists' };
 // The permits followed one by one — never added together, as they are different things.
-const KINDS = [['ecc', 'ECC/CNC'], ['pto', 'PTO'], ['wwdp', 'WWDP'], ['haz', 'HWG ID'], ['pco', 'PCO']];
+const KINDS = [['ecc', 'ECC/CNC'], ['pto', 'PTO'], ['wwdp', 'WWDP'], ['haz', 'HAZ'], ['pco', 'PCO']];
 const EXTRA_KINDS = [['tsd', 'TSD'], ['trc', 'TP/TRC'], ['chemical', 'Chemical permit'], ['importer', 'Importer clearance']];
 const pct = (a, b) => (b ? Math.round((a / b) * 100) : 0);
 const label = (u) => String(u).replace(/_/g, ' ');

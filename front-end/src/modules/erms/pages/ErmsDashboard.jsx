@@ -33,6 +33,7 @@ import ChartCard, { MonthStackCard } from "../components/ChartCard";
 import { AttentionTile, StatTile } from "../components/dashboardTiles";
 import UnitHeader from "../components/UnitHeader";
 import QuickSearch from "../components/QuickSearch";
+import BulletinCard from "../../../shared/components/bulletin/BulletinCard";
 import { useRecordsLive } from "../useRecordsLive";
 import { unitTheme } from "../units/unitTheme";
 import { settingsPath } from "../settingsPath";
@@ -143,101 +144,114 @@ const ErmsDashboard = () => {
 
   return (
     <Space direction="vertical" size={16} style={{ width: "100%" }}>
-      {/* The day's work first. */}
-      <UnitHeader
-        unit="records"
-        actions={
-          <>
-            <QuickSearch unit="records" />
-            <Link to="/e-universe/erms/records?new=1">
-              <Button type="primary" icon={<CloudUploadOutlined />}>Upload record</Button>
-            </Link>
-            <Link to="/e-universe/erms/records">
-              <Button icon={<FileSearchOutlined />}>Document Library</Button>
-            </Link>
-            <Link to="/e-universe/erms/archive">
-              <Button icon={<InboxOutlined />}>Archive boxes</Button>
-            </Link>
-            {canDecide && (
-              <Link to="/e-universe/erms/portal-requests">
-                <Badge count={pending} size="small" offset={[-2, 2]}>
-                  <Button icon={<MailOutlined />}>Portal requests</Button>
-                </Badge>
-              </Link>
-            )}
-            <Link to={settingsPath("records")}>
-              <Button icon={<SettingOutlined />}>Settings</Button>
-            </Link>
-          </>
-        }
-      />
+      {/* At the top: the page's header, what needs attention and the
+          collection's counts on the left; the Bulletin — announcements and
+          version updates — at the upper right, from the top of the page down
+          to the counts (1 Dec 2026). */}
+      <Row gutter={[12, 12]} align="stretch">
+        <Col xs={24} xl={18}>
+          <Space direction="vertical" size={16} style={{ width: "100%" }} className="erms-top-left">
+            {/* The day's work first. */}
+            <UnitHeader
+              unit="records"
+              actions={
+                <>
+                  <QuickSearch unit="records" />
+                  <Link to="/e-universe/erms/records?new=1">
+                    <Button type="primary" icon={<CloudUploadOutlined />}>Upload record</Button>
+                  </Link>
+                  <Link to="/e-universe/erms/records">
+                    <Button icon={<FileSearchOutlined />}>Document Library</Button>
+                  </Link>
+                  <Link to="/e-universe/erms/archive">
+                    <Button icon={<InboxOutlined />}>Archive boxes</Button>
+                  </Link>
+                  {canDecide && (
+                    <Link to="/e-universe/erms/portal-requests">
+                      <Badge count={pending} size="small" offset={[-2, 2]}>
+                        <Button icon={<MailOutlined />}>Portal requests</Button>
+                      </Badge>
+                    </Link>
+                  )}
+                  <Link to={settingsPath("records")}>
+                    <Button icon={<SettingOutlined />}>Settings</Button>
+                  </Link>
+                </>
+              }
+            />
 
-      {/* What needs attention. */}
-      <Row gutter={[12, 12]}>
-        <Col xs={24} sm={8}>
-          <AttentionTile
-            icon={<MailOutlined />}
-            label="Portal requests waiting"
-            value={pending}
-            tone="warning"
-            to="/e-universe/erms/portal-requests"
-            loading={inbox.isLoading}
-            hint={pending ? "to decide" : "none"}
-          />
+            {/* What needs attention. */}
+            <Row gutter={[12, 12]}>
+              <Col xs={24} sm={8}>
+                <AttentionTile
+                  icon={<MailOutlined />}
+                  label="Portal requests waiting"
+                  value={pending}
+                  tone="warning"
+                  to="/e-universe/erms/portal-requests"
+                  loading={inbox.isLoading}
+                  hint={pending ? "to decide" : "none"}
+                />
+              </Col>
+              <Col xs={24} sm={8}>
+                <AttentionTile
+                  icon={<ExclamationCircleOutlined />}
+                  label="Needs review"
+                  value={data?.flagged || 0}
+                  tone="danger"
+                  to="/e-universe/erms/records?flagged=1"
+                  loading={loading}
+                  hint="values to check"
+                />
+              </Col>
+              <Col xs={24} sm={8}>
+                <AttentionTile
+                  icon={<WarningOutlined />}
+                  label="Not linked to the register"
+                  value={data?.unlinked || 0}
+                  tone="warning"
+                  to="/e-universe/erms/records?linked=unlinked"
+                  loading={loading}
+                  hint="no matching permit"
+                />
+              </Col>
+            </Row>
+
+            {/* The collection. */}
+            <Row gutter={[12, 12]}>
+              <Col xs={12} md={6}>
+                <StatTile title="Records" value={data?.total} loading={loading} onClick={() => navigate("/e-universe/erms/records")} />
+              </Col>
+              <Col xs={12} md={6}>
+                <Tooltip title="Records whose permit number resolves to an establishment in the Universe register">
+                  <div style={{ height: "100%" }}>
+                    <StatTile
+                      title="Linked to the register"
+                      value={data?.linked}
+                      loading={loading}
+                      prefix={<LinkOutlined style={{ fontSize: 16, color: token.colorTextTertiary }} />}
+                      suffix={<Text type="secondary" style={{ fontSize: 14 }}>{`${linkedPct}%`}</Text>}
+                      onClick={() => navigate("/e-universe/erms/records?linked=linked")}
+                    />
+                  </div>
+                </Tooltip>
+              </Col>
+              <Col xs={12} md={6}>
+                <StatTile title={`Permits approved in ${thisYear}`} value={approvedThisYear} loading={loading} />
+              </Col>
+              <Col xs={12} md={6}>
+                <StatTile title="Provinces with records" value={data?.byProvince?.filter((p) => p._id).length || 0} suffix={<Text type="secondary" style={{ fontSize: 14 }}>of 7</Text>} loading={loading} />
+              </Col>
+            </Row>
+          </Space>
         </Col>
-        <Col xs={24} sm={8}>
-          <AttentionTile
-            icon={<ExclamationCircleOutlined />}
-            label="Needs review"
-            value={data?.flagged || 0}
-            tone="danger"
-            to="/e-universe/erms/records?flagged=1"
-            loading={loading}
-            hint="values to check"
-          />
-        </Col>
-        <Col xs={24} sm={8}>
-          <AttentionTile
-            icon={<WarningOutlined />}
-            label="Not linked to the register"
-            value={data?.unlinked || 0}
-            tone="warning"
-            to="/e-universe/erms/records?linked=unlinked"
-            loading={loading}
-            hint="no matching permit"
-          />
+        <Col xs={24} xl={6} className="bl-slot">
+          <BulletinCard fill />
         </Col>
       </Row>
 
       {/* The public Document Portal: who is in the room, what waits, the day's figures. */}
       {canDecide && <PortalSummaryCard source="records" accent={accent} />}
-
-      {/* The collection. */}
-      <Row gutter={[12, 12]}>
-        <Col xs={12} md={6}>
-          <StatTile title="Records" value={data?.total} loading={loading} onClick={() => navigate("/e-universe/erms/records")} />
-        </Col>
-        <Col xs={12} md={6}>
-          <Tooltip title="Records whose permit number resolves to an establishment in the Universe register">
-            <div style={{ height: "100%" }}>
-              <StatTile
-                title="Linked to the register"
-                value={data?.linked}
-                loading={loading}
-                prefix={<LinkOutlined style={{ fontSize: 16, color: token.colorTextTertiary }} />}
-                suffix={<Text type="secondary" style={{ fontSize: 14 }}>{`${linkedPct}%`}</Text>}
-                onClick={() => navigate("/e-universe/erms/records?linked=linked")}
-              />
-            </div>
-          </Tooltip>
-        </Col>
-        <Col xs={12} md={6}>
-          <StatTile title={`Permits approved in ${thisYear}`} value={approvedThisYear} loading={loading} />
-        </Col>
-        <Col xs={12} md={6}>
-          <StatTile title="Provinces with records" value={data?.byProvince?.filter((p) => p._id).length || 0} suffix={<Text type="secondary" style={{ fontSize: 14 }}>of 7</Text>} loading={loading} />
-        </Col>
-      </Row>
 
       <Row gutter={[12, 12]}>
         <Col xs={24} lg={8}>

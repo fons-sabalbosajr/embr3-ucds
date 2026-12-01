@@ -11,7 +11,7 @@ const cron = require("node-cron");
 
 const app = require("./app");
 const { connectToMongo, collections, client, getDb } = require("./config/db");
-const { allowedOrigins } = require("./config/cors");
+const { originCheck } = require("./config/cors");
 const setupSocket = require("./socket").setupSocket;
 
 const PORT = process.env.PORT || 8081;
@@ -134,9 +134,11 @@ const server = http.createServer(app);
 // closed an idle one failed outright. Headers must be allowed slightly longer.
 server.keepAliveTimeout = 65 * 1000;
 server.headersTimeout = 66 * 1000;
-const io = setupSocket(server, allowedOrigins);
+const io = setupSocket(server, originCheck);
 // Sign-ins and sign-outs reach open screens as they happen (services/presence.js).
 require("./services/presence").attach(io);
+// A year table changed (rows, settings, import): open screens read it again (services/datasetLive.js).
+require("./services/datasetLive").attach(io);
 // Notices to the person they concern, on their screens and devices (services/notifier.js).
 require("./services/notifier").attach(io, app.locals.sessionStore);
 connectToMongo().then(() => require("./services/notifier").ensureIndexes()).catch((err) => console.warn("[notifier] indexes:", err.message));

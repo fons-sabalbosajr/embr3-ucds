@@ -5,6 +5,12 @@ const { logActivity } = require('../middleware/activityLog');
 const { expensiveLimiter } = require('../config/security');
 const { DOMAINS } = require('../services/authorization');
 const ctrl = require('../controllers/datasetController');
+const multer = require('multer');
+
+// An Excel workbook uploaded to make or refill a year table: held in memory,
+// read, and dropped (services/datasetService.importUpload). 40 MB covers the
+// largest of the Planning Unit's workbooks (17 MB, the 2026 CNC validation).
+const workbookUpload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 40 * 1024 * 1024, files: 1 } }).single('file');
 
 // ---------------------------------------------------------------------------
 // UCDS datasets: the year folder's spreadsheets as tables.
@@ -28,9 +34,20 @@ router.put('/api/ucds/settings', authenticateSession, requireRole('developer', '
 
 // Import a chosen year's spreadsheets from the Data Management tab.
 router.post('/api/ucds/datasets/import-year', ucds, expensiveLimiter, logActivity, ctrl.importForYear);
+// A new table from an Excel file, into a year the account may enter (body: year, label, file).
+router.post('/api/ucds/datasets/upload', ucds, expensiveLimiter, workbookUpload, logActivity, ctrl.uploadDataset);
 router.get('/api/ucds/datasets', scoped, ctrl.listForActiveYear);
 router.get('/api/ucds/datasets/:key', scoped, ctrl.describe);
+// A table's settings: column names and formats, merged columns, tab and menu
+// names (Developer, Administrator, Planning Admin); removing it (Developer).
+router.get('/api/ucds/datasets/:key/settings', scoped, ctrl.getDatasetSettings);
+router.put('/api/ucds/datasets/:key/settings', scoped, logActivity, ctrl.putDatasetSettings);
+// Adding and deleting a sheet's columns from Table settings (a deleted column's values go with it).
+router.post('/api/ucds/datasets/:key/settings/columns', scoped, logActivity, ctrl.addSettingsColumn);
+router.post('/api/ucds/datasets/:key/settings/columns/delete', scoped, logActivity, ctrl.deleteSettingsColumn);
+router.delete('/api/ucds/datasets/:key', scoped, logActivity, ctrl.removeDataset);
 router.get('/api/ucds/datasets/:key/rows', scoped, ctrl.rowsPage);
+router.get('/api/ucds/datasets/:key/values', scoped, ctrl.columnValues);
 router.post('/api/ucds/datasets/:key/rows', scoped, logActivity, ctrl.createRow);
 router.post('/api/ucds/datasets/:key/columns', scoped, logActivity, ctrl.createColumn);
 router.put('/api/ucds/datasets/:key/rows/:id', scoped, logActivity, ctrl.updateRow);
@@ -63,5 +80,10 @@ router.post('/api/ucds/custom-tables/:id/vera/build', scoped, ctrl.requireTableE
 // tier: a few a minute per person, not a few a second.
 router.post('/api/ucds/datasets/:key/import', scoped, expensiveLimiter, logActivity, ctrl.importDataset);
 router.get('/api/ucds/datasets/:key/export.csv', scoped, expensiveLimiter, ctrl.exportCsv);
+router.get('/api/ucds/datasets/:key/export.xlsx', scoped, expensiveLimiter, ctrl.exportXlsx);
+router.post('/api/ucds/datasets/:key/export.xlsx', scoped, expensiveLimiter, ctrl.exportXlsx);
+// Every row of a sheet, for the spreadsheet view; and refilling a table from a new Excel file.
+router.get('/api/ucds/datasets/:key/all', scoped, expensiveLimiter, ctrl.allRows);
+router.post('/api/ucds/datasets/:key/upload', scoped, expensiveLimiter, workbookUpload, logActivity, ctrl.replaceFromUpload);
 
 module.exports = router;

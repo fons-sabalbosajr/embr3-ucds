@@ -15,6 +15,7 @@ import Handler from "../../autocomplete/Handler";
 import "./focalpersonadd.css";
 import moment from "moment";
 import dayjs from "dayjs";
+import { useWorkCalendar } from "../../../../references/useWorkCalendar";
 
 const { Paragraph } = Typography;
 const { TextArea } = Input;
@@ -96,29 +97,10 @@ const FocalPersonAdd = ({ isEditing, extractedData, }) => {
     setBioOxygenDemand(newBOD);
   }, [totalEmployees, wwtfType]);
 
-  function calculateBusinessDays(startDate, endDate) {
-    const startDayjs = dayjs(startDate).startOf("day");
-    const endDayjs = dayjs(endDate).startOf("day");
-
-    if (startDayjs.isSame(endDayjs, "day")) return "1 day"; // If same day, return 1
-
-    let weekdayCount = 0;
-    let currentDay = startDayjs.add(1, "day"); // Start counting from the next day
-
-    while (
-      currentDay.isBefore(endDayjs, "day") ||
-      currentDay.isSame(endDayjs, "day")
-    ) {
-      const dayOfWeek = currentDay.day(); // 0 = Sunday, 6 = Saturday
-      if (dayOfWeek !== 0 && dayOfWeek !== 6) {
-        weekdayCount++;
-      }
-      currentDay = currentDay.add(1, "day");
-    }
-
-    const dayString = weekdayCount === 1 ? " day" : " days";
-    return `${weekdayCount}${dayString}`;
-  }
+  // The day counts follow the year's data references (weekends, holidays,
+  // suspensions, the workbook's rule): Settings › Data references.
+  const { days } = useWorkCalendar();
+  const calculateBusinessDays = (startDate, endDate) => days(dayjs(startDate).toDate(), dayjs(endDate).toDate());
 
   useEffect(() => {
     if (dateMonitored && dateRouted) {
@@ -127,7 +109,8 @@ const FocalPersonAdd = ({ isEditing, extractedData, }) => {
     } else {
       setTotalDaysMonitoredRouted("");
     }
-  }, [dateMonitored, dateRouted]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [dateMonitored, dateRouted, days]);
 
   useEffect(() => {
     if (dateRouted && dateSigned) {
@@ -136,7 +119,8 @@ const FocalPersonAdd = ({ isEditing, extractedData, }) => {
     } else {
       setTotalDaysRoutedSigned("");
     }
-  }, [dateRouted, dateSigned]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [dateRouted, dateSigned, days]);
 
   const currentYear = new Date().getFullYear();
   const months = [

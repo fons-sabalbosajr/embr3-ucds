@@ -703,7 +703,7 @@ const Province = ({ theme, currentUser }) => {
     }
 
     if (record.haz_id) {
-      permits.push(`HWG ID: ${record.haz_id}`);
+      permits.push(`HAZ: ${record.haz_id}`);
     }
 
     if (record.pco_no) {
@@ -1082,7 +1082,7 @@ const Province = ({ theme, currentUser }) => {
     },
     {
       // Five fixed lines, in the same order on every row — ECC/CNC, PTO,
-      // WWDP, HWG ID, PCO — each its reference number or a dash. Colour
+      // WWDP, HAZ, PCO — each its reference number or a dash. Colour
       // says the state: green, the ECC is on file in ERMS; red, expired;
       // orange, expires within a month. The details on hover.
       title: (
@@ -1135,7 +1135,7 @@ const Province = ({ theme, currentUser }) => {
             const x = expiryOf(record.wwdp_expiration);
             return { key: "wwdp", label: "WWDP", value: record.wwdp_code, state: x?.state || "", tip: ["Wastewater Discharge Permit", record.wwdp_issued && `Issued ${record.wwdp_issued}`, record.wwdp_expiration && `Expires ${record.wwdp_expiration}${x ? (x.days < 0 ? " (expired)" : x.days <= 30 ? ` (in ${x.days} days)` : "") : ""}`] };
           })(),
-          { key: "haz", label: "HWG ID", value: record.haz_id, state: "", tip: ["Hazardous Waste Generator ID", record.haz_issued && `Issued ${record.haz_issued}`] },
+          { key: "haz", label: "HAZ", value: record.haz_id, state: "", tip: ["Hazardous Waste Generator ID", record.haz_issued && `Issued ${record.haz_issued}`] },
           (() => {
             const x = expiryOf(record.pco_validity);
             return { key: "pco", label: "PCO", value: record.pco_no, state: x?.state || "", tip: ["PCO Accreditation", record.pco_name && `PCO: ${record.pco_name}`, record.pco_validity && `Valid until ${record.pco_validity}${x ? (x.days < 0 ? " (expired)" : x.days <= 30 ? ` (in ${x.days} days)` : "") : ""}`] };

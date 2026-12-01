@@ -702,7 +702,7 @@ export default function IssuedKindDetail({ kind, x, admin, names: given, view = 
               </span>
             )}
             <Text type="secondary" style={{ fontSize: 12 }}>
-              A PSIC Code matching none of the list is not judged: the Yes stands. The HWG ID list has no PSIC Code column; its healthcare firms are those on its Healthcare sheet.
+              A PSIC Code matching none of the list is not judged: the Yes stands. The HAZ list has no PSIC Code column; its healthcare firms are those on its Healthcare sheet.
             </Text>
           </Space>
         }

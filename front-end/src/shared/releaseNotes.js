@@ -1,0 +1,76 @@
+// ---------------------------------------------------------------------------
+// What each release brought, newest first: the Bulletin's version updates
+// (modules/erms/components/BulletinCard.jsx). One entry per release tag;
+// add the new one at the top when a release is tagged.
+//
+//   icon      a key of BulletinCard's ICONS (database, link, pdf, cloud,
+//             table, gift, window, legal, rocket)
+//   title     the subject, a few words
+//   subtitle  one or two sentences, in the Bureau's words (the tile)
+//   details   what is new, point by point (the tile's window)
+// ---------------------------------------------------------------------------
+
+export const RELEASE_NOTES = [
+  {
+    version: "v1.1.7",
+    date: "2026-12-01",
+    icon: "link",
+    title: "IIS links open One EMB",
+    subtitle: "Every IIS reference number opens the One EMB document tracker, with the number copied to paste in its search.",
+    details: [
+      "IIS numbers in the Monitoring Plan, the record window, the Legal Services tab and both calendars open the One EMB document tracker.",
+      "One EMB does not take the number in its address, so a click also copies it: paste it in the tracker's search (Ctrl+V) and press Enter.",
+    ],
+  },
+  {
+    version: "v1.1.6",
+    date: "2026-12-01",
+    icon: "pdf",
+    title: "Scanned documents open again",
+    subtitle: "The PDF viewer loads in every browser, and Monitoring Plan records have a Legal Services tab.",
+    details: [
+      "The PDF viewer no longer stops at \"Setting up fake worker failed\".",
+      "A Legal Services tab on Monitoring Plan records: the case's progress, the NOV, violations per law, technical conference, order and payment.",
+    ],
+  },
+  {
+    version: "v1.1.5",
+    date: "2026-12-01",
+    icon: "database",
+    title: "Year spreadsheets in the database",
+    subtitle: "The 2026 and 2027 spreadsheets were re-imported, checked sheet by sheet, and shown in the Monitoring Plan's look.",
+    details: [
+      "Only the sheets a workbook shows are imported, with their real column names.",
+      "The tables are kept in the database: the year menus no longer need the files.",
+      "The table screens use the Monitoring Plan's header, toolbar, table and record window.",
+    ],
+  },
+  {
+    version: "v1.1.4",
+    date: "2026-12-01",
+    icon: "cloud",
+    title: "The office server updates itself",
+    subtitle: "Each release reaches the office server within minutes of passing its checks, with no one signing in.",
+    details: ["A release tag that passes its checks is installed on the office server within about three minutes, and rolled back by itself if the server does not come back healthy."],
+  },
+  {
+    version: "v1.1.3",
+    date: "2026-12-01",
+    icon: "table",
+    title: "2026 and 2027 registers",
+    subtitle: "2026 has its own register from the Planning Unit's workbooks, and every spreadsheet is a menu under its year.",
+    details: [
+      "2026 reads its own register, loaded from the Planning Unit's 2026 workbooks with the year's monitoring activity.",
+      "2027 was reloaded from the final workbooks, with VERA's approved fixes applied again.",
+      "Every spreadsheet in a year's folder is a menu under that year in the Universe Central DB.",
+    ],
+  },
+  {
+    version: "v1.1.2",
+    date: "2026-11-30",
+    icon: "gift",
+    title: "Christmas decorations",
+    subtitle: "The sidebar, header and sign-in pages dress up from December 1 to January 6. Administrators can turn them off.",
+    details: ["Snow in the sidebar, parols in the header and on the sign-in pages, from December 1 to January 6.", "Turned off for everyone in Settings › Appearance › Christmas decorations."],
+  },
+];

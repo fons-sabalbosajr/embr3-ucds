@@ -1118,11 +1118,11 @@ const DEV_KB = Object.freeze([
       '**Admin Settings › System › Progress Tracker** (Developer only) follows the Planning Unit\'s updating of the universe during an activity season, read live from the SharePoint RAW files. ' +
       'Only each file\'s **main worksheet** counts: the sheet named after the province (BULACAN, NUEVA_ECIJA…), or the list sheets of the Healthcare, Chemical permits, TSD / TRC and Importers files.\n\n' +
       '1. **Firms** split into the **baseline** (already on the sheet), **added from ERMS** (the CSV tb_main_data export) and **added from ECC Online**, read from each workbook\'s additions log (NEW ADDITIONS LOG / ADDED FIRM SUMMARY).\n' +
-      '2. **Permits** are shown kind by kind — ECC/CNC, PTO, WWDP, HWG ID and PCO are never added together — each split into baseline, added from ERMS and added from ECC Online.\n' +
+      '2. **Permits** are shown kind by kind — ECC/CNC, PTO, WWDP, HAZ and PCO are never added together — each split into baseline, added from ERMS and added from ECC Online.\n' +
       '3. **Highlighted** is the share of baseline firms someone has coloured as updated. The green / blue fill that marks an addition is not counted as an update.\n' +
       '4. **Conditional highlighting** groups the fills by colour family — light and dark greens are one green — with each shade listed under it and its meaning from **Edit legend**.\n' +
       '5. **Review sheets** (NEW - CHECK DUPLICATE, HAZWASTE ID ONLY (ERMS)) hold firms not yet on the main sheet; DUPLICATE, FOR DELISTING and FOR DELETION are set aside.\n' +
-      '6. **Newly issued permits** shows, kind by kind (ECC/CNC, PTO, WWDP, HWG ID, PCO, and TSD / TRC), how many of the season\'s new permits are already written into the RAW data, and on which firms.\n\n' +
+      '6. **Newly issued permits** shows, kind by kind (ECC/CNC, PTO, WWDP, HAZ, PCO, and TSD / TRC), how many of the season\'s new permits are already written into the RAW data, and on which firms.\n\n' +
       'Switch between the **Monitoring Plan** (the seven provinces), **Healthcare & special lists** and **Other lists** above the tables. The **Open** button on a row or a file opens its workbook in Excel. **Check now** reads the folders at once; **New baseline** starts the comparison again from the files as they are.',
     keywords: ['progress tracker', 'tracker', 'updating', 'season', 'baseline', 'highlighting', 'conditional highlighting', 'legend', 'added from erms', 'ecc online', 'main sheet', 'review sheet', 'new baseline'],
   },

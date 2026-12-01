@@ -532,10 +532,15 @@ const RecordsList = () => {
       />
 
       {/* A window: moved, minimised or resized, so it can sit beside the
-          scan's own window. */}
+          scan's own window. Floating, so both stay usable — a click brings
+          either to the front — and closing it closes the scan opened with it. */}
       <FloatingModal
         open={Boolean(openSerial)}
-        onCancel={() => setOpenSerial(null)}
+        floating
+        onCancel={() => {
+          setOpenSerial(null);
+          setViewingDoc(null);
+        }}
         width={1100}
         maxHeight="88vh"
         title={<Typography.Text type="secondary" style={{ fontSize: 13 }}>Record details · <span style={{ fontFamily: "monospace" }}>{openSerial}</span></Typography.Text>}

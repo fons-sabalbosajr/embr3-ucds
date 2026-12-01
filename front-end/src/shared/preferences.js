@@ -18,6 +18,10 @@ import { getItem, setItem, clearExcept } from "./secureStorage";
 
 export const PREFERENCE_KEYS = ["ucds-theme", "hideThemeHint", "eu-appearance", "eu-explorer-view", "icirTourSeen"];
 
+// The release the "Toggle Theme" hint was dismissed in, also under a plain key
+// (Universe.jsx): kept through a sign-out like the preferences above.
+export const THEME_HINT_KEY = "eu-theme-hint-release";
+
 /**
  * Clear everything except the display preferences.
  *
@@ -26,7 +30,7 @@ export const PREFERENCE_KEYS = ["ucds-theme", "hideThemeHint", "eu-appearance", 
  * that backwards is how session data survives a sign-out.
  */
 export function clearSessionStorageKeepingPreferences() {
-  clearExcept(PREFERENCE_KEYS);
+  clearExcept(PREFERENCE_KEYS, [THEME_HINT_KEY]);
 }
 
 export const getPreference = (key, fallback = null) => {

@@ -20,7 +20,7 @@
 /** The fill for "newly issued permit, encoded" — light blue. */
 export const ENCODED_FILL = "#9DD9F3";
 
-const KIND = { ecc: "ECC/CNC", pto: "PTO", wwdp: "WWDP", haz: "HWG ID", pco: "PCO", tsd: "TSD", trc: "TP/TRC", chemical: "Chemical", importer: "Importer" };
+const KIND = { ecc: "ECC/CNC", pto: "PTO", wwdp: "WWDP", haz: "HAZ", pco: "PCO", tsd: "TSD", trc: "TP/TRC", chemical: "Chemical", importer: "Importer" };
 
 /** The script's text for a file's targets (optionally one kind of permit only). */
 export function buildOfficeScript(file, { kinds = null } = {}) {

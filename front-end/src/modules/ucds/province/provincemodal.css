@@ -160,7 +160,7 @@
   min-height: 0;
   overflow-y: hidden;
   overflow-x: hidden;
-  scrollbar-width: thin;
+  /* scrollbar: the themed one (index.css) */
 }
 .ucds-record .ucds-fit {
   transform-origin: top left;

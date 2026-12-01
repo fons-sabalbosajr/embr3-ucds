@@ -471,7 +471,7 @@ describe('validation: rows highlighted without their newly issued permits', () =
     expect(fill(3)).toBe('FFFF00');
   });
 
-  it("does not take a column shaded down the sheet for highlighting (the HWG ID list's HW GR No., \"White, Darker 5%\")", () => {
+  it("does not take a column shaded down the sheet for highlighting (the HAZ list's HW GR No., \"White, Darker 5%\")", () => {
     const wb = XLSX.utils.book_new();
     const ws = XLSX.utils.aoa_to_sheet([
       ['App #', 'Region', 'Province', 'Sub Type', 'Date Issued', 'HW GR No.', 'Name of Company', 'Company Address'],
@@ -541,7 +541,7 @@ describe('validation: rows highlighted without their newly issued permits', () =
     );
     // A province sheet without the column: not marked.
     XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([['App No.', 'Certificate No.', 'Establishment Name', 'PROVINCE'], ['5', 'DP-R03-26-00005', 'Rice Mill', 'TARLAC']]), 'TARLAC (1)');
-    // The list's own Healthcare sheet (the HWG ID list keeps its healthcare firms there): every row on it marked.
+    // The list's own Healthcare sheet (the HAZ list keeps its healthcare firms there): every row on it marked.
     XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([['App No.', 'Certificate No.', 'Establishment Name', 'PROVINCE'], ['6', 'DP-R03-26-00006', 'City Clinic', 'TARLAC']]), 'Healthcare');
     const a = analyzePermits(wb);
     const key = (n) => permitKey(`DP-R03-26-0000${n}`);

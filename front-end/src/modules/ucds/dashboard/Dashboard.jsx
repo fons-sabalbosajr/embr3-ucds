@@ -10,6 +10,7 @@ import { DonutChart, MagnitudeBars } from "../../../shared/components/dashboard/
 import { useTheme } from "../../../theme/ThemeProvider";
 import MonitoringCalendar from "./MonitoringCalendar";
 import ExpiringPermits from "./ExpiringPermits";
+import BulletinCard from "../../../shared/components/bulletin/BulletinCard";
 import { message } from "../../../shared/feedback";
 import { downloadMonitoringPlan, fetchAccomplishment, fetchDashboardStats, fetchExpiringPermits } from "../ucdsService";
 
@@ -62,47 +63,60 @@ const Dashboard = () => {
 
   return (
     <Space direction="vertical" size={16} style={{ width: "100%" }}>
-      <UcdsHeader title="Universe Central DB"
-        actions={
-          <>
-            <Link to="/e-universe/report">
-              <Button icon={<FileTextOutlined />}>Reports</Button>
-            </Link>
-            <Button icon={<FileExcelOutlined />} onClick={exportAll}>Export Monitoring Plan</Button>
-          </>
-        }
-      />
-
-      {/* What needs attention. */}
+      {/* At the top: the page's header, what needs attention and the register
+          counted on the left; the Bulletin — announcements and version
+          updates — at the upper right, from the top of the page down to the
+          counts, as on the ERMS dashboards (1 Dec 2026). */}
       <Row gutter={[12, 12]}>
-        <Col xs={24} sm={8}>
-          <AttentionTile icon={<WarningOutlined />} label="Establishments with an expired permit" value={data?.industriesWithAtLeastOneExpiredPermit || 0} tone="danger" loading={loading} hint="PTO, WWDP or PCO" />
-        </Col>
-        <Col xs={24} sm={8}>
-          <AttentionTile icon={<ExclamationCircleOutlined />} label="Permits expired or expiring soon" value={expiring.data?.total || 0} tone="warning" loading={expiring.isLoading} hint="establishments" />
-        </Col>
-        <Col xs={24} sm={8}>
-          <AttentionTile icon={<CalendarOutlined />} label="Not yet monitored" value={status.notYetMonitored || 0} tone="info" loading={loading} hint="no project status" />
-        </Col>
-      </Row>
+        <Col xs={24} xl={18}>
+          <Space direction="vertical" size={16} style={{ width: "100%" }}>
+            <UcdsHeader title="Universe Central DB"
+              actions={
+                <>
+                  <Link to="/e-universe/report">
+                    <Button icon={<FileTextOutlined />}>Reports</Button>
+                  </Link>
+                  <Button icon={<FileExcelOutlined />} onClick={exportAll}>Export Monitoring Plan</Button>
+                </>
+              }
+            />
 
-      {/* The register, counted. */}
-      <Row gutter={[12, 12]}>
-        <Col xs={12} md={6}>
-          <StatTile title="Establishments" value={data?.totalIndustries} loading={loading} />
+            {/* What needs attention. */}
+            <Row gutter={[12, 12]}>
+              <Col xs={24} sm={8}>
+                <AttentionTile icon={<WarningOutlined />} label="Establishments with an expired permit" value={data?.industriesWithAtLeastOneExpiredPermit || 0} tone="danger" loading={loading} hint="PTO, WWDP or PCO" />
+              </Col>
+              <Col xs={24} sm={8}>
+                <AttentionTile icon={<ExclamationCircleOutlined />} label="Permits expired or expiring soon" value={expiring.data?.total || 0} tone="warning" loading={expiring.isLoading} hint="establishments" />
+              </Col>
+              <Col xs={24} sm={8}>
+                <AttentionTile icon={<CalendarOutlined />} label="Not yet monitored" value={status.notYetMonitored || 0} tone="info" loading={loading} hint="no project status" />
+              </Col>
+            </Row>
+
+            {/* The register, counted. */}
+            <Row gutter={[12, 12]}>
+              <Col xs={12} md={6}>
+                <StatTile title="Establishments" value={data?.totalIndustries} loading={loading} />
+              </Col>
+              <Col xs={12} md={6}>
+                <StatTile title="With a permit" value={data?.industriesWithAnyPermit} loading={loading} />
+              </Col>
+              <Col xs={12} md={6}>
+                <StatTile title="ECC / CNC" value={data?.permitBreakdown?.ecc} loading={loading} />
+              </Col>
+              <Col xs={12} md={6}>
+                {hasStatus || !onLists ? (
+                  <StatTile title="Operational" value={status.operational} loading={loading} />
+                ) : (
+                  <StatTile title="Healthcare, TSD / TRC & other lists" value={onLists} loading={loading} />
+                )}
+              </Col>
+            </Row>
+          </Space>
         </Col>
-        <Col xs={12} md={6}>
-          <StatTile title="With a permit" value={data?.industriesWithAnyPermit} loading={loading} />
-        </Col>
-        <Col xs={12} md={6}>
-          <StatTile title="ECC / CNC" value={data?.permitBreakdown?.ecc} loading={loading} />
-        </Col>
-        <Col xs={12} md={6}>
-          {hasStatus || !onLists ? (
-            <StatTile title="Operational" value={status.operational} loading={loading} />
-          ) : (
-            <StatTile title="Healthcare, TSD / TRC & other lists" value={onLists} loading={loading} />
-          )}
+        <Col xs={24} xl={6} style={{ alignSelf: "flex-start" }}>
+          <BulletinCard compact />
         </Col>
       </Row>
 

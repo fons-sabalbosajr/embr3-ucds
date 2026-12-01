@@ -82,12 +82,12 @@ export const keyFor = storageKey;
 export const readRaw = (raw) => (raw ? safe(() => decrypt(raw), null) : null);
 
 /**
- * Remove everything except the named entries. Anything not written through
- * this module (a stray plain key) goes too.
+ * Remove everything except the named entries, and the plain keys listed in
+ * `rawKeys`. Any other key not written through this module goes too.
  */
-export function clearExcept(names) {
+export function clearExcept(names, rawKeys = []) {
   safe(() => {
-    const keep = names.map((n) => [storageKey(n), localStorage.getItem(storageKey(n))]).filter(([, v]) => v !== null);
+    const keep = [...names.map((n) => storageKey(n)), ...rawKeys].map((k) => [k, localStorage.getItem(k)]).filter(([, v]) => v !== null);
     localStorage.clear();
     for (const [k, v] of keep) localStorage.setItem(k, v);
   }, undefined);

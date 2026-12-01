@@ -1,6 +1,22 @@
 import { defineConfig } from 'vite'
 import react from '@vitejs/plugin-react'
 import path from 'node:path'
+import { execSync } from 'node:child_process'
+import { readFileSync } from 'node:fs'
+
+// The version the sidebar shows, and the one a dismissed hint is kept for
+// (Universe.jsx): the release tag the build was made from. The VPS and the
+// office server build a checkout of the tag (eu-web-receive.sh), so
+// `git describe` gives "v1.1.8"; a working copy ahead of the tag gives
+// "v1.1.8-3-g1a2b3c4". VITE_APP_VERSION overrides; without git, package.json.
+function appVersion() {
+  if (process.env.VITE_APP_VERSION) return process.env.VITE_APP_VERSION
+  try {
+    return execSync('git describe --tags --match "v[0-9]*"', { cwd: __dirname, stdio: ['ignore', 'pipe', 'ignore'] }).toString().trim()
+  } catch {
+    return `v${JSON.parse(readFileSync(path.join(__dirname, 'package.json'), 'utf8')).version}`
+  }
+}
 
 // Built for embr3-onlinesystems.cloud/e-universe: every asset, the service
 // worker and the manifest live under /e-universe/, so nothing it serves
@@ -28,7 +44,8 @@ export default defineConfig(({ command, isPreview }) => ({
     },
   },
   define: {
-    'process.env': {}
+    'process.env': {},
+    __APP_VERSION__: JSON.stringify(appVersion()),
   },
   resolve: {
     alias: {

@@ -41,10 +41,10 @@ function createViewerManager(viewersArray, viewersEventName, socketUserKey, logP
   return { join, leave };
 }
 
-function setupSocket(server, allowedOrigins) { // Accept allowedOrigins as a parameter
+function setupSocket(server, allowedOrigins) { // the origins, as a list or a check (config/cors.js originCheck)
   const io = new Server(server, {
     cors: {
-      origin: allowedOrigins, // Use the passed allowedOrigins array
+      origin: allowedOrigins,
       credentials: true,
     },
   });

@@ -1,0 +1,63 @@
+/* Universe Central DB › Settings › Data references (DataReferences.jsx). */
+
+.dr-card {
+  height: 100%;
+}
+.dr-card > .ant-card-head {
+  min-height: 52px;
+}
+
+/* A rule of the day count: what it is on the left, its control on the right. */
+.dr-rule {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 12px 0;
+  border-bottom: 1px solid rgba(140, 140, 140, 0.16);
+}
+.dr-rule:first-child {
+  padding-top: 0;
+}
+.dr-rule-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.dr-rule-hint {
+  font-size: 12.5px;
+  line-height: 1.45;
+}
+.dr-rule-control {
+  flex: none;
+}
+
+.dr-source-actions,
+.dr-try {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-top: 20px;
+  padding-top: 16px;
+  border-top: 1px dashed rgba(140, 140, 140, 0.3);
+}
+.dr-try-result {
+  font-size: 14px;
+  padding: 4px 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+.dr-save {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+@media (max-width: 720px) {
+  .dr-rule {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+}

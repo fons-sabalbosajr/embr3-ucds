@@ -6,7 +6,9 @@ import {
   clearSessionStorageKeepingPreferences,
   getPreference,
   setPreference,
+  THEME_HINT_KEY,
 } from "./shared/preferences";
+import { RELEASE } from "./shared/appVersion";
 import { UserOutlined, SunOutlined, MoonOutlined, MenuOutlined } from "@ant-design/icons";
 import useScreen from "./shared/useScreen";
 import { fetchErmsAvailability } from "./shared/ermsAvailability";
@@ -20,7 +22,6 @@ import {
 } from "./api/universeService"; // Import services
 import { API_BASE_URL as backendUrl } from "./config/api";
 import "./index.css";
-import CryptoJS from "crypto-js";
 // Its own chunk (the charts): an ERMS account never opens it.
 const Dashboard = lazy(() => import("./modules/ucds/dashboard/Dashboard"));
 const Province = lazy(() => import("./modules/ucds/province/Province"));
@@ -156,7 +157,6 @@ const Universe = () => {
   // backendUrl is now imported from universeService
   const navigate = useNavigate();
   const location = useLocation();
-  const encryptionKey = import.meta.env.VITE_CRYPTOJS_ENCRYPTION_KEY;
   const [provinceAccess, setProvinceAccess] = useState({
     aurora: false,
     bataan: false,
@@ -472,13 +472,19 @@ const Universe = () => {
       clearTimeout(f);
       f = setTimeout(fetchActionItems, 1500);
     };
+    // A year table changed on the server (rows, settings, an import), by
+    // anyone: the open table, the sidebar's year menus and Data Management
+    // read it again (server services/datasetLive.js).
+    const onDatasets = (detail) => window.dispatchEvent(new CustomEvent("ucds:datasets-changed", { detail }));
     socket?.on("vera:repaired", onRepaired);
     socket?.on("vera:fixes", onFixes);
+    socket?.on("ucds:datasets-changed", onDatasets);
     return () => {
       clearTimeout(t);
       clearTimeout(f);
       socket?.off("vera:repaired", onRepaired);
       socket?.off("vera:fixes", onFixes);
+      socket?.off("ucds:datasets-changed", onDatasets);
     };
   }, [auth, refreshAll, fetchActionItems]);
   // Whether the one-off "Toggle Theme" hint has been dismissed for good.
@@ -488,28 +494,24 @@ const Universe = () => {
   // silently meant "show it again". It is a dismissed tooltip: encrypting it
   // bought nothing and added two ways to fail. Values written by the old
   // version are still honoured so nobody has to dismiss it twice.
+  //
+  // Since 1 Dec 2026 "Don't Show Again" keeps it away until the application's
+  // version changes: the release it was dismissed in is stored, and the hint
+  // comes back once for a new release (shared/appVersion.js). It is also kept
+  // under a plain key, so a browser whose encrypted store cannot be read back
+  // does not show it again.
   useEffect(() => {
-    const stored = getPreference("hideThemeHint");
-    if (!stored) {
-      setShowThemeHint(true);
-      return;
-    }
-    if (stored === "true") return;
-
-    if (encryptionKey) {
+    const plain = (() => {
       try {
-        const decrypted = CryptoJS.AES.decrypt(stored, encryptionKey).toString(
-          CryptoJS.enc.Utf8
-        );
-        if (decrypted === "true") return;
+        return localStorage.getItem(THEME_HINT_KEY);
       } catch {
-        // An unreadable legacy value is treated as dismissed rather than
-        // nagging: the user did click the button.
-        return;
+        return null;
       }
-    }
+    })();
+    const stored = getPreference("hideThemeHint");
+    if (plain === RELEASE || stored === RELEASE) return;
     setShowThemeHint(true);
-  }, [encryptionKey]);
+  }, []);
 
   const handleRetry = () => {
     setRetrying(true);
@@ -547,7 +549,13 @@ const Universe = () => {
   };
 
   const handleDontShowAgainHint = () => {
-    setPreference("hideThemeHint", "true");
+    // Until the next release (see the effect above).
+    setPreference("hideThemeHint", RELEASE);
+    try {
+      localStorage.setItem(THEME_HINT_KEY, RELEASE);
+    } catch {
+      /* private mode: the encrypted copy above still holds it */
+    }
     setShowThemeHint(false);
   };
 

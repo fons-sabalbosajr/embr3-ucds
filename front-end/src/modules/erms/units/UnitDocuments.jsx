@@ -1,7 +1,8 @@
 import { useEffect, useState } from "react";
-import { Alert, Button, Card, Input, Modal, Select, Space, Table, Tag, Tooltip, Typography } from "antd";
+import { Alert, Button, Card, Input, Select, Space, Table, Tag, Tooltip, Typography } from "antd";
 import { CloudUploadOutlined, EditOutlined, EyeOutlined, FileExclamationOutlined, FilePdfOutlined, PaperClipOutlined } from "@ant-design/icons";
 import { DocumentViewer } from "../../../shared/components/DocumentPanel";
+import FloatingModal from "../../../shared/components/FloatingModal";
 import { useParams, useSearchParams } from "react-router-dom";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { describeApiError, exportUnitDocuments, fetchUnitDocuments } from "../api/ermsService";
@@ -397,19 +398,22 @@ const UnitDocuments = () => {
       {/* Edit from the row, without opening the document first. */}
       <UnitUploadModal unit={unit} unitConfig={unitConfig} open={Boolean(editing)} document={editing} onClose={() => setEditing(null)} />
 
-      <Modal
+      {/* A window like the scan's: moved beside it, either brought to the
+          front with a click, and closing it closes the scan opened with it. */}
+      <FloatingModal
         open={Boolean(openSerial)}
-        onCancel={() => setOpenSerial(null)}
-        footer={null}
-        width="min(1100px, 96vw)"
-        style={{ top: 24 }}
-        // The document's own header names it; a title above would repeat it.
-        title={null}
-        styles={{ body: { paddingTop: 8 } }}
-        destroyOnHidden
+        floating
+        onCancel={() => {
+          setOpenSerial(null);
+          setViewingDoc(null);
+        }}
+        width={1100}
+        maxHeight="88vh"
+        title={<Typography.Text type="secondary" style={{ fontSize: 13 }}>Document details · <span style={{ fontFamily: "monospace" }}>{openSerial}</span></Typography.Text>}
+        bodyStyle={{ paddingTop: 8 }}
       >
         {openSerial && <UnitDocumentDetail unit={unit} serialNo={openSerial} embedded onOpenDocument={setOpenSerial} />}
-      </Modal>
+      </FloatingModal>
     </Space>
   );
 };

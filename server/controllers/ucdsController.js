@@ -474,7 +474,7 @@ const permitKeyToFieldMap = {
   ecc_cnc: { queryField: 'ecc_cnc', dateField: 'date_approved', validityYears: 5, isDateAnExpiry: false, displayName: 'ECC/CNC' },
   pto_code: { queryField: 'pto_code', dateField: 'pto_expiration', isDateAnExpiry: true, displayName: 'PTO' },
   wwdp_code: { queryField: 'wwdp_code', dateField: 'wwdp_expiration', isDateAnExpiry: true, displayName: 'WWDP' },
-  haz_id: { queryField: 'haz_id', dateField: 'haz_issued', validityYears: 1, isDateAnExpiry: false, displayName: 'HWG ID' },
+  haz_id: { queryField: 'haz_id', dateField: 'haz_issued', validityYears: 1, isDateAnExpiry: false, displayName: 'HAZ' },
   pco_no: { queryField: 'pco_no', dateField: 'pco_validity', isDateAnExpiry: true, displayName: 'PCO' },
 };
 

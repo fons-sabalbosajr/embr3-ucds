@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useContext, useRef } from "react";
+import { APP_VERSION, RELEASE } from "../shared/appVersion";
 import { Layout, Menu, Button, Tooltip, Tag } from "antd";
 import {
   DashboardFilled,
@@ -131,6 +132,15 @@ const SideMenu = ({ theme, currentUser, collapsed, setCollapsed, mobile = false 
   // not a domain one — the share is infrastructure, not a business module.
   const role = currentUser?.permission ?? currentUser?.role;
   const isDeveloper = role === "developer";
+  // Adds a year table from an Excel workbook (server canManageDatasets).
+  const canImportExcel = ["developer", "admin", "planning"].includes(role);
+  // Bumped when a table is added, renamed or removed, to read the registry again.
+  const [registryVersion, setRegistryVersion] = useState(0);
+  useEffect(() => {
+    const onChanged = () => setRegistryVersion((v) => v + 1);
+    window.addEventListener("ucds:datasets-changed", onChanged);
+    return () => window.removeEventListener("ucds:datasets-changed", onChanged);
+  }, []);
   const hasErms = domains.includes("erms");
   // The ERMS units this person may see (see /api/auth/me). Absent on an
   // older session: a Developer sees all three, an ERMS User the Records unit.
@@ -227,7 +237,7 @@ const SideMenu = ({ theme, currentUser, collapsed, setCollapsed, mobile = false 
     return () => {
       cancelled = true;
     };
-  }, [hasUcds]);
+  }, [hasUcds, registryVersion]);
 
   useEffect(() => {
     if (!hasUcds) return undefined;
@@ -622,7 +632,8 @@ const SideMenu = ({ theme, currentUser, collapsed, setCollapsed, mobile = false 
           const open = y.open !== false;
           const isActive = y.year === activeYear;
           const datasets = datasetRegistry[y.year] || [];
-          const tables = datasets.filter((d) => d.kind !== "monitoring-plan");
+          // Not the Monitoring Plan (its own folder), nor a table the Developer removed.
+          const tables = datasets.filter((d) => d.kind !== "monitoring-plan" && !d.removed);
           const addButton = (parent, title) =>
             canManageMenu ? (
               <span className="menu-item-actions" onClick={stopEvent}>
@@ -1004,14 +1015,25 @@ const SideMenu = ({ theme, currentUser, collapsed, setCollapsed, mobile = false 
           }
         }}
       />
+      {/* The application's version, at the foot (shared/appVersion.js). */}
+      <div className="side-menu-version" title={`E-Universe ${APP_VERSION}`}>
+        {collapsed ? RELEASE : `E-Universe ${RELEASE}`}
+      </div>
       <MenuItemModal
         open={Boolean(itemDialog)}
         year={itemDialog?.year}
         item={itemDialog?.item}
         parent={itemDialog?.parent}
         folders={(customItems[itemDialog?.year] || []).filter((i) => i.kind === "folder")}
+        canImportExcel={canImportExcel}
         onClose={(saved) => {
           setItemDialog(null);
+          // A table imported from Excel: open it (the registry reloads on its own).
+          if (saved?.kind === "dataset") {
+            setOpenKeys((keys) => [...new Set([...keys, "ucds-db", `year-${saved.year}`])]);
+            openInYear(saved.year, `/e-universe/datasets/${saved.key}`);
+            return;
+          }
           if (saved) {
             refreshMenuItems();
             setOpenKeys((keys) => [...new Set([...keys, "ucds-db", `year-${saved.year}`, ...(saved.parent === "monitoring" ? [`year-${saved.year}-monitoring`] : [])])]);

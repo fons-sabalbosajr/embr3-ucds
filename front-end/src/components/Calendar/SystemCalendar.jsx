@@ -973,9 +973,9 @@ const SystemCalendar = ({ theme }) => {
             .map((v) => v.trim())
             .filter(Boolean);
           permits.push(
-            // HAZ_ID (HWG ID) - No expiry logic requested for this, so keeping default color
+            // HAZ_ID (HAZ) - No expiry logic requested for this, so keeping default color
             <div key="haz_id" className="permit-row">
-              <strong className="permit-label">HWG ID:</strong>
+              <strong className="permit-label">HAZ:</strong>
               <div>
                 {values.map((value, index) => (
                   <div key={index}>
@@ -984,7 +984,7 @@ const SystemCalendar = ({ theme }) => {
                       onClick={(e) =>
                         handlePermitClick({
                           e,
-                          permitName: "HWG ID",
+                          permitName: "HAZ",
                           permitValue: value,
                           url: "https://hwms.emb.gov.ph/application/all-applications",
                           systemName: "HWMS",

@@ -115,7 +115,7 @@ const Panel = memo(function Panel({ title, area, children, extra, minHeight = 22
 });
 
 /** A permit cell's lines: each permit the firm holds, its kind and number. */
-const PERMIT_KINDS = [["ecc", "ECC/CNC"], ["pto", "PTO"], ["wwdp", "WWDP"], ["haz", "HWG ID"], ["chemical", "Chemical"], ["tsd", "TSD"], ["trc", "TP/TRC"], ["pco", "PCO"]];
+const PERMIT_KINDS = [["ecc", "ECC/CNC"], ["pto", "PTO"], ["wwdp", "WWDP"], ["haz", "HAZ"], ["chemical", "Chemical"], ["tsd", "TSD"], ["trc", "TP/TRC"], ["pco", "PCO"]];
 
 /**
  * The firms' table (Developer only): the report's bottom table — every firm

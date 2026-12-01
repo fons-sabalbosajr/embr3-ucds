@@ -2,6 +2,9 @@ const fs = require('fs');
 const fsp = require('fs/promises');
 const path = require('path');
 const { connectToMongo, getDb, ObjectId } = require('../config/db');
+const datasetSettings = require('./datasetSettings');
+const datasetLive = require('./datasetLive');
+const shortCache = require('../shared/services/shortCache');
 
 // ---------------------------------------------------------------------------
 // UCDS datasets: the spreadsheets each year's folder actually holds.
@@ -196,18 +199,30 @@ async function walk(dir) {
 async function registryFor(years) {
   const scan = await scanFolders();
   const reg = await registry();
-  const imported = await reg
-    .find({ year: { $in: years } }, { projection: { year: 1, key: 1, label: 1, rowCount: 1, importedAt: 1, sheets: 1, files: 1 } })
-    .toArray();
+  // The registry's entries for these years, kept 30 seconds (every page asks:
+  // the sidebar, each table's page) and dropped by any change (changed()).
+  const imported = await shortCache.cached(`${CACHE}registry:${[...years].sort().join(',')}`, 30 * 1000, () =>
+    reg
+      .find({ year: { $in: years } }, { projection: { year: 1, key: 1, label: 1, labelSet: 1, source: 1, removed: 1, rowCount: 1, importedAt: 1, sheets: 1, files: 1, dataVersion: 1, settingsVersion: 1 } })
+      .toArray()
+  );
   const byKey = new Map(imported.map((r) => [`${r.year}:${r.key}`, r]));
   const entry = (year, key, label, kind, fileCount) => {
     const r = byKey.get(`${year}:${key}`);
     return {
       key,
-      label,
+      // A name given in the table's settings wins over the file's.
+      label: r?.labelSet && r.label ? r.label : label,
       kind,
       fileCount,
-      imported: Boolean(r),
+      source: r?.source || (kind === 'table' ? 'folder' : undefined),
+      // Removed by the Developer: not on the menu, listed in Data Management to bring back.
+      removed: Boolean(r?.removed),
+      imported: Boolean(r) && !r.removed,
+      // Raised by every change to the rows / to the settings: what a screen
+      // keys its copies by, so it reads again only when something changed.
+      dataVersion: r?.dataVersion || 0,
+      settingsVersion: r?.settingsVersion || 0,
       rowCount: r?.rowCount || 0,
       importedAt: r?.importedAt || null,
       sheets: (r?.sheets || []).map((s) => ({ name: s.name, rows: s.rows, columns: s.columns })),
@@ -218,7 +233,7 @@ async function registryFor(years) {
     const inFolder = scan[year]?.datasets || [];
     const listed = inFolder.map((d) => entry(year, d.key, d.label, d.kind, d.files.length));
     const seen = new Set(inFolder.map((d) => d.key));
-    for (const r of imported.filter((x) => x.year === year && !seen.has(x.key))) {
+    for (const r of imported.filter((x) => x.year === year && !seen.has(x.key) && !x.removed)) {
       listed.push(entry(year, r.key, r.label || labelFor(r.key, year), 'table', (r.files || []).length));
     }
     // Monitoring plan first, then alphabetical, as scanFolders orders them.
@@ -330,7 +345,22 @@ function readSheet(XLSX, ws) {
   // The running-number column ("No.", "#"), which a template fills in ahead.
   const numbering = new Set(columns.map((c, i) => (c && /^(no|#|count|item)$/i.test(c) ? i : -1)).filter((i) => i >= 0));
   const records = body.filter((r) => r.some((c, i) => filled(c) && columns[i] && !numbering.has(i)));
-  return { columns, body: records };
+  // The header bands over the columns ("GENERAL INFORMATION", "APPLICABLE
+  // LAWS"): a cell merged across columns in one of the three rows above the
+  // header. They name the record window's tabs (datasetSettings.autoSheet).
+  const bands = {};
+  columns.forEach((c, i) => {
+    if (!c) return;
+    for (let r = headerAt - 1; r >= Math.max(0, headerAt - 3); r -= 1) {
+      const m = merges.find((x) => x.s.r === r && x.e.r === r && x.s.c !== x.e.c && x.s.c <= i && i <= x.e.c);
+      const text = m && String(grid[m.s.r]?.[m.s.c] ?? '').replace(/\s+/g, ' ').trim();
+      if (text) {
+        bands[c] = text;
+        break;
+      }
+    }
+  });
+  return { columns, body: records, bands };
 }
 
 /**
@@ -348,19 +378,57 @@ async function importDataset(year, key, actor) {
   if (dataset.kind !== 'table') {
     return { ok: false, status: 400, message: 'The monitoring plan is edited on the Province screens, not imported here.' };
   }
-
   const XLSX = require('xlsx');
-  const col = await rows();
-  const reg = await registry();
-  const dir = scan[year].dir;
+  const books = dataset.files.map((rel) => ({ wb: XLSX.readFile(path.join(scan[year].dir, rel), { cellDates: true }), name: rel }));
+  return storeDataset(year, key, { ...rowsOfWorkbooks(XLSX, books, year, key), label: dataset.label, files: dataset.files, source: 'folder' }, actor);
+}
 
+const MAX_UPLOAD_ROWS = 100000;
+
+/**
+ * A spreadsheet uploaded from the screen: a new table in a year's menu, or
+ * the rows of an existing one replaced (`key`). The workbook is read in
+ * memory and never written to disk; the data lives in the database only.
+ */
+async function importUpload(year, { buffer, filename, label, key }, actor) {
+  const XLSX = require('xlsx');
+  let wb;
+  try {
+    wb = XLSX.read(buffer, { type: 'buffer', cellDates: true });
+  } catch {
+    return { ok: false, status: 400, message: 'The file could not be read as an Excel workbook (.xlsx or .xls).' };
+  }
+  const reg = await registry();
+  let target = key;
+  let name = String(label || '').replace(/\s+/g, ' ').trim().slice(0, 60);
+  if (target) {
+    const existing = await reg.findOne({ year, key: target });
+    const inFolder = (await scanFolders())[year]?.datasets.some((d) => d.key === target);
+    if (!existing && !inFolder) return { ok: false, status: 404, message: 'No such table in this year to replace.' };
+    name = name || existing?.label || labelFor(target, year);
+  } else {
+    name = name || labelFor(filename || 'Imported table', year);
+    target = keyFor(name, year) || 'table';
+    // A new table never takes over another's key: "complaints-2", "complaints-3"…
+    const taken = new Set([...(await reg.find({ year }, { projection: { key: 1, removed: 1 } }).toArray()).filter((r) => !r.removed).map((r) => r.key), ...((await scanFolders())[year]?.datasets || []).map((d) => d.key)]);
+    let n = 1;
+    const base = target;
+    while (taken.has(target) || target === 'monitoring-plan') target = `${base}-${++n}`;
+  }
+  const read = rowsOfWorkbooks(XLSX, [{ wb, name: filename || 'upload.xlsx' }], year, target);
+  if (read.docs.length > MAX_UPLOAD_ROWS) return { ok: false, status: 413, message: `The workbook has ${read.docs.length.toLocaleString()} rows; a table holds at most ${MAX_UPLOAD_ROWS.toLocaleString()}.` };
+  const r = await storeDataset(year, target, { ...read, label: name, files: [filename || 'upload.xlsx'], source: 'upload', labelSet: !key }, actor);
+  return r.ok ? { ...r, key: target, label: name } : r;
+}
+
+/** The rows and sheets of one or more workbooks: [{ wb, name }]. */
+function rowsOfWorkbooks(XLSX, books, year, key) {
   const docs = [];
   const sheets = [];
-  for (const rel of dataset.files) {
-    const wb = XLSX.readFile(path.join(dir, rel), { cellDates: true });
-    const prefix = dataset.files.length > 1 ? `${path.basename(rel, path.extname(rel))} / ` : '';
+  for (const { wb, name: rel } of books) {
+    const prefix = books.length > 1 ? `${path.basename(rel, path.extname(rel))} / ` : '';
     for (const sheetName of sheetsToImport(wb)) {
-      const { columns, body } = readSheet(XLSX, wb.Sheets[sheetName]);
+      const { columns, body, bands } = readSheet(XLSX, wb.Sheets[sheetName]);
       if (!columns.length) continue;
 
       const label = `${prefix}${sheetName}`;
@@ -380,11 +448,23 @@ async function importDataset(year, key, actor) {
           _search: Object.values(data).filter((v) => v != null).join(' ').toLowerCase(),
         });
       }
-      if (n) sheets.push({ name: label, columns: columns.filter(Boolean), rows: n });
+      if (n) sheets.push({ name: label, columns: columns.filter(Boolean), rows: n, ...(Object.keys(bands || {}).length ? { bands } : {}) });
     }
   }
+  return { docs, sheets };
+}
 
+/**
+ * Replace a dataset's rows and registry entry with what was read, keeping the
+ * settings made for it (datasetSettings.settingsFor) and a menu name someone
+ * gave it. A removed dataset that is imported again comes back.
+ */
+async function storeDataset(year, key, { docs, sheets, label, files, source, labelSet }, actor) {
   if (!docs.length) return { ok: false, status: 422, message: 'No rows were found in the spreadsheet.' };
+  const col = await rows();
+  const reg = await registry();
+  const before = await reg.findOne({ year, key });
+  const settingsDoc = await datasetSettings.settingsFor(sheets, (name) => docs.filter((d) => d.sheet === name).slice(0, 2000), before?.removed ? null : before?.settings);
 
   await col.deleteMany({ year, dataset: key });
   try {
@@ -393,30 +473,277 @@ async function importDataset(year, key, actor) {
     // A half-imported dataset is worse than none: the rows would show with no
     // registry entry and no way to tell they are partial. Undo, then say why.
     await col.deleteMany({ year, dataset: key }).catch(() => {});
-    await reg.deleteOne({ year, key }).catch(() => {});
+    // A table that was there before keeps its entry (and settings), marked empty.
+    if (before) await reg.updateOne({ year, key }, { $set: { rowCount: 0, sheets: [] } }).catch(() => {});
+    else await reg.deleteOne({ year, key }).catch(() => {});
     const message = /space quota|storage/i.test(err.message)
       ? 'The database cluster is out of storage; the import was rolled back. Free space or raise the cluster tier.'
       : `Import failed and was rolled back: ${err.message}`;
     return { ok: false, status: 507, message };
   }
 
+  // A name given in the settings (or to an uploaded table) is kept over the file's.
+  const keepLabel = before?.labelSet && !before?.removed;
   await reg.updateOne(
     { year, key },
     {
       $set: {
         year,
         key,
-        label: dataset.label,
-        files: dataset.files,
+        label: keepLabel ? before.label : label,
+        labelSet: keepLabel || Boolean(labelSet),
+        source: source || 'folder',
+        files,
         sheets,
+        settings: settingsDoc,
         rowCount: docs.length,
         importedAt: new Date(),
         importedBy: actor?.username || 'unknown',
       },
+      $unset: { removed: '', removedAt: '', removedBy: '' },
     },
     { upsert: true }
   );
+  await changed(year, key, 'import');
   return { ok: true, rowCount: docs.length, sheets };
+}
+
+// --- settings and removal -----------------------------------------------------------
+
+/**
+ * A dataset's display settings ({ label, source, sheets }), worked out from a
+ * sample of its rows and kept, the first time they are asked for (datasets
+ * imported before settings existed).
+ */
+async function getSettings(year, key) {
+  const reg = await registry();
+  const entry = await shortCache.cached(`${CACHE}entry:${year}:${key}`, 30 * 1000, () => reg.findOne({ year, key }));
+  if (!entry || entry.removed || !entry.sheets?.length) return null;
+  let settingsDoc = entry.settings;
+  if (!settingsDoc?.sheets?.length) {
+    const col = await rows();
+    settingsDoc = await datasetSettings.settingsFor(
+      entry.sheets,
+      (name) => col.find({ year, dataset: key, sheet: name }, { projection: { data: 1 } }).limit(500).toArray(),
+      null
+    );
+    await reg.updateOne({ year, key }, { $set: { settings: settingsDoc } });
+    shortCache.invalidate(`${CACHE}entry:${year}:${key}`);
+  }
+  return { key, label: entry.label, source: entry.source || 'folder', sheets: settingsDoc.sheets };
+}
+
+/** Save a dataset's settings (checked against its sheets) and, if given, its menu name. */
+async function saveSettings(year, key, input, actor) {
+  const reg = await registry();
+  const entry = await reg.findOne({ year, key });
+  if (!entry || entry.removed) return { ok: false, status: 404, message: 'Import the table before changing its settings.' };
+  const clean = datasetSettings.cleanSettings(input, entry.sheets || []);
+  const set = { settings: clean, settingsUpdatedAt: new Date(), settingsUpdatedBy: actor?.username || 'unknown' };
+  const label = String(input?.label ?? '').replace(/\s+/g, ' ').trim().slice(0, 60);
+  if (label && label !== entry.label) Object.assign(set, { label, labelSet: true });
+  await reg.updateOne({ year, key }, { $set: set });
+  await changed(year, key, 'settings');
+  return { ok: true, settings: { key, label: label || entry.label, source: entry.source || 'folder', sheets: clean.sheets } };
+}
+
+/**
+ * Remove a table from a year: its rows go, and its registry entry stays as a
+ * marker so a spreadsheet still in the data folder is not listed again. An
+ * import brings it back.
+ */
+async function removeDataset(year, key, actor) {
+  const reg = await registry();
+  const entry = await reg.findOne({ year, key });
+  const inFolder = (await scanFolders())[year]?.datasets.find((d) => d.key === key);
+  if ((!entry || entry.removed) && !inFolder) return { ok: false, status: 404, message: 'No such table in this year.' };
+  if (inFolder?.kind === 'monitoring-plan' || key === 'monitoring-plan') return { ok: false, status: 400, message: 'The Monitoring Plan is the register; it is not removed here.' };
+  const col = await rows();
+  const { deletedCount } = await col.deleteMany({ year, dataset: key });
+  await reg.updateOne(
+    { year, key },
+    {
+      $set: { year, key, label: entry?.label || inFolder?.label || key, removed: true, removedAt: new Date(), removedBy: actor?.username || 'unknown', rowCount: 0, sheets: [], settings: null },
+    },
+    { upsert: true }
+  );
+  await changed(year, key, 'removed');
+  return { ok: true, deletedRows: deletedCount };
+}
+
+/** Every row of one sheet, in order, for the spreadsheet view (bounded). */
+async function allRows(year, key, sheet, limit = 60000) {
+  if (sheet) {
+    const cache = await sheetRows(year, key, sheet);
+    return { items: cache.rows.slice(0, limit).map((r) => ({ _id: r._id, n: r.n, sheet, data: r.data })), truncated: cache.rows.length > limit, version: cache.version };
+  }
+  const col = await rows();
+  const items = await col.find({ year, dataset: key }, { projection: { data: 1, n: 1, sheet: 1 } }).sort({ sheet: 1, n: 1 }).limit(limit + 1).toArray();
+  return { items: items.slice(0, limit), truncated: items.length > limit };
+}
+
+/**
+ * Every row of a sheet for the spreadsheet view, compact: the column names
+ * once, then each row as [id, n, ...values] — a third of the size of the
+ * rows as objects (16 MB to about 5 MB for the 2026 CNC validation's
+ * Bulacan, before gzip), from the sheet memory.
+ */
+async function allRowsCompact(year, key, sheet, limit = 60000) {
+  const cache = await sheetRows(year, key, sheet);
+  const columns = [];
+  const seen = new Set();
+  for (const r of cache.rows) for (const c of Object.keys(r.data || {})) if (!seen.has(c)) seen.add(c) && columns.push(c);
+  const list = cache.rows.slice(0, limit).map((r) => [String(r._id), r.n, ...columns.map((c) => (r.data?.[c] === undefined ? null : r.data[c]))]);
+  return { columns, rows: list, truncated: cache.rows.length > limit, version: cache.version };
+}
+
+// --- caching: the sheet memory, versions, and telling open screens (1 Dec 2026) ---
+//
+// A year table is read far more than it is written. So:
+//   - each table carries a dataVersion and a settingsVersion, raised by every
+//     write (changed()); screens key their copies by them and the browser may
+//     keep a page as long as the version holds;
+//   - recently opened sheets are held whole in memory, most recently used
+//     first (at most SHEET_MAX of them, SHEET_MAX_ROWS rows in all, for up to
+//     SHEET_TTL_MS): any page, sort or search is then answered from it;
+//   - the registry's listing, a table's entry and its version are kept 30
+//     seconds (shortCache), dropped at once by a write through the application.
+// A write by a script in another process (an import) is seen within the 30
+// seconds the version is kept; the sheet memory is keyed by that version.
+
+const CACHE = 'datasets:';
+const SHEET_TTL_MS = 10 * 60 * 1000;
+const SHEET_MAX = 6;
+const SHEET_MAX_ROWS = 150000;
+const sheetMemory = new Map(); // "year|key|sheet" -> { version, at, rows?, sorted?, loading? }
+
+/** A table's dataVersion, kept 30 seconds. */
+function versionOf(year, key) {
+  return shortCache.cached(`${CACHE}version:${year}:${key}`, 30 * 1000, async () => {
+    const r = await (await registry()).findOne({ year, key }, { projection: { dataVersion: 1 } });
+    return r?.dataVersion || 0;
+  });
+}
+
+function trimSheets() {
+  let total = 0;
+  for (const e of sheetMemory.values()) total += e.rows?.length || 0;
+  while (sheetMemory.size > 1 && (sheetMemory.size > SHEET_MAX || total > SHEET_MAX_ROWS)) {
+    const [oldest, e] = sheetMemory.entries().next().value;
+    total -= e.rows?.length || 0;
+    sheetMemory.delete(oldest);
+  }
+}
+
+/**
+ * A sheet's rows in memory ({ version, rows: [{ _id, n, data, _search }] } in
+ * row order), read from the database the first time. `wait: false` starts
+ * the read and returns null rather than waiting for it.
+ */
+async function sheetRows(year, key, sheet, { wait = true } = {}) {
+  const id = `${year}|${key}|${sheet}`;
+  const version = await versionOf(year, key);
+  const held = sheetMemory.get(id);
+  if (held && held.version === version && Date.now() - held.at < SHEET_TTL_MS) {
+    sheetMemory.delete(id);
+    sheetMemory.set(id, held); // most recently used
+    if (held.loading) return wait ? held.loading : null;
+    return held;
+  }
+  const marker = { version, at: Date.now() };
+  marker.loading = (async () => {
+    const list = await (await rows())
+      .find({ year, dataset: key, sheet }, { projection: { data: 1, n: 1, _search: 1 } })
+      .sort({ n: 1 })
+      .toArray();
+    const entry = { version, at: Date.now(), rows: list, sorted: new Map() };
+    // Only if nothing newer took its place while it was being read.
+    if (sheetMemory.get(id) === marker) {
+      sheetMemory.set(id, entry);
+      trimSheets();
+    }
+    return entry;
+  })();
+  marker.loading.catch(() => sheetMemory.get(id) === marker && sheetMemory.delete(id));
+  sheetMemory.set(id, marker);
+  return wait ? marker.loading : null;
+}
+
+const collator = new Intl.Collator('en', { numeric: true, sensitivity: 'base' });
+const isBlankValue = (v) => v == null || String(v).trim() === '';
+
+/** A sheet's rows in an order, worked out once per column and direction and kept with the sheet. */
+function sortedRows(entry, sortBy, dir) {
+  if (!sortBy) return entry.rows;
+  const id = `${sortBy}|${dir}`;
+  if (entry.sorted.has(id)) return entry.sorted.get(id);
+  let list;
+  if (sortBy === '__n') {
+    list = dir < 0 ? [...entry.rows].reverse() : entry.rows;
+  } else {
+    list = [...entry.rows].sort((x, y) => {
+      const a = x.data?.[sortBy];
+      const b = y.data?.[sortBy];
+      const ab = isBlankValue(a);
+      const bb = isBlankValue(b);
+      // Blanks last, whichever way the column is sorted.
+      if (ab || bb) return ab === bb ? x.n - y.n : ab ? 1 : -1;
+      const c = typeof a === 'number' && typeof b === 'number' ? a - b : collator.compare(String(a), String(b));
+      return c ? c * dir : x.n - y.n;
+    });
+  }
+  entry.sorted.set(id, list);
+  return list;
+}
+
+/**
+ * A table changed: raise its version, forget what is held of it, and tell
+ * the open screens (services/datasetLive). `what`: 'rows', 'import',
+ * 'removed' raise the dataVersion; 'settings' the settingsVersion.
+ */
+async function changed(year, key, what = 'rows') {
+  const field = what === 'settings' ? 'settingsVersion' : 'dataVersion';
+  await (await registry()).updateOne({ year, key }, { $inc: { [field]: 1 } }).catch(() => {});
+  if (field === 'dataVersion') for (const id of [...sheetMemory.keys()]) if (id.startsWith(`${year}|${key}|`)) sheetMemory.delete(id);
+  shortCache.invalidate(CACHE);
+  datasetLive.changed(year, key, what);
+}
+
+/**
+ * The values a column already holds, for the record window's suggestions
+ * (1 Dec 2026): those starting with `q` first, then those containing it,
+ * each group most used first. Worked out once per column from the sheet
+ * memory and kept with it, so typing costs no database read.
+ */
+async function columnValues(year, key, sheet, column, q = '', limit = 20) {
+  const entry = await sheetRows(year, key, sheet);
+  if (!entry.values) entry.values = new Map();
+  let list = entry.values.get(column);
+  if (!list) {
+    const counts = new Map();
+    for (const r of entry.rows) {
+      const v = r.data?.[column];
+      if (v == null || typeof v === 'boolean' || typeof v === 'object') continue;
+      const text = String(v).trim();
+      if (!text || text.length > 200) continue;
+      counts.set(text, (counts.get(text) || 0) + 1);
+    }
+    list = [...counts].sort((a, b) => b[1] - a[1] || collator.compare(a[0], b[0])).slice(0, 5000);
+    entry.values.set(column, list);
+  }
+  const needle = String(q || '').trim().toLowerCase();
+  const max = Math.min(Math.max(Number(limit) || 20, 1), 50);
+  const starts = [];
+  const contains = [];
+  for (const [value, count] of list) {
+    if (needle) {
+      const at = value.toLowerCase().indexOf(needle);
+      if (at < 0) continue;
+      (at === 0 ? starts : contains).push({ value, count });
+    } else starts.push({ value, count });
+    if (starts.length >= max) break;
+  }
+  return { items: [...starts, ...contains].slice(0, max), version: entry.version };
 }
 
 // --- rows -----------------------------------------------------------------------
@@ -433,6 +760,23 @@ async function listRows(year, key, { sheet, page = 1, pageSize = 25, q = '', sor
   const size = Math.min(Math.max(parseInt(pageSize, 10) || 25, 1), MAX_PAGE_SIZE);
   const pageNo = Math.max(parseInt(page, 10) || 1, 1);
 
+  // A sheet in memory answers any page, sort or search in milliseconds. A
+  // sort by a column waits for it (the database sorts the whole sheet for
+  // every page: 0.4 s for 15,000 rows); otherwise the database answers this
+  // page while the sheet is read in behind it, for the next ones.
+  if (sheet) {
+    const byColumn = Boolean(sortBy && sortBy !== '__n');
+    const cache = await sheetRows(year, key, sheet, { wait: byColumn });
+    if (cache) {
+      const dir = sortDir === 'desc' ? -1 : 1;
+      let list = sortedRows(cache, sortBy, dir);
+      const term = String(q || '').trim().toLowerCase();
+      if (term) list = list.filter((r) => r._search && r._search.includes(term));
+      const items = list.slice((pageNo - 1) * size, pageNo * size).map((r) => ({ _id: r._id, year, dataset: key, sheet, n: r.n, data: r.data }));
+      return { total: list.length, page: pageNo, pageSize: size, items, version: cache.version };
+    }
+  }
+
   const filter = { year, dataset: key };
   if (sheet) filter.sheet = sheet;
   const term = String(q || '').trim();
@@ -443,7 +787,9 @@ async function listRows(year, key, { sheet, page = 1, pageSize = 25, q = '', sor
     filter._search = new RegExp(escapeRegex(term.toLowerCase()));
   }
 
-  const sort = sortBy ? { [`data.${sortBy}`]: sortDir === 'desc' ? -1 : 1, n: 1 } : { sheet: 1, n: 1 };
+  const dir = sortDir === 'desc' ? -1 : 1;
+  // "__n": the row's place in its sheet (the Serial No of a sheet without one of its own).
+  const sort = sortBy === '__n' ? { sheet: 1, n: dir } : sortBy ? { [`data.${sortBy}`]: dir, n: 1 } : { sheet: 1, n: 1 };
   const [total, items] = await Promise.all([
     col.countDocuments(filter),
     col.find(filter, { projection: { _search: 0 } }).sort(sort).skip((pageNo - 1) * size).limit(size).toArray(),
@@ -468,6 +814,7 @@ async function updateRow(year, key, id, data, actor) {
     { $set: { data: clean, _search: searchable(clean), updatedAt: new Date(), updatedBy: actor?.username || 'unknown' } }
   );
   if (!result.matchedCount) return { ok: false, status: 404, message: 'Row not found in this year\'s dataset.' };
+  await changed(year, key, 'rows');
   return { ok: true };
 }
 
@@ -493,6 +840,7 @@ async function addRow(year, key, sheet, data, actor) {
   };
   const { insertedId } = await col.insertOne(doc);
   await reg.updateOne({ year, key, 'sheets.name': target.name }, { $inc: { rowCount: 1, 'sheets.$.rows': 1 } });
+  await changed(year, key, 'rows');
   return { ok: true, id: insertedId };
 }
 
@@ -518,8 +866,77 @@ async function addColumn(year, key, sheet, name, actor) {
     { year, key, 'sheets.name': target.name },
     { $push: { 'sheets.$.columns': clean }, $set: { updatedAt: new Date(), updatedBy: actor?.username || 'unknown' } }
   );
+  // And in the table's settings, shown as text under the name given.
+  await reg.updateOne(
+    { year, key, 'settings.sheets.name': target.name },
+    { $push: { 'settings.sheets.$.columns': { key: clean, label: clean, format: 'text', hidden: false } } }
+  );
   await col.updateMany({ year, dataset: key, sheet: target.name }, { $set: { [`data.${clean}`]: null } });
+  await changed(year, key, 'rows');
   return { ok: true, column: clean };
+}
+
+/** Rewrite one sheet's settings (read, change, write): for adding and deleting columns. */
+async function editSheetSettings(year, key, sheet, change) {
+  const reg = await registry();
+  const entry = await reg.findOne({ year, key });
+  if (!entry?.settings?.sheets) return;
+  const sheets = entry.settings.sheets.map((s) => (s.name === sheet ? change({ ...s, columns: [...(s.columns || [])], merges: [...(s.merges || [])] }) : s));
+  await reg.updateOne({ year, key }, { $set: { 'settings.sheets': sheets } });
+}
+
+/**
+ * A column added from Table settings: on every row of the sheet, empty, with
+ * the label, format and tab given (1 Dec 2026).
+ */
+async function addSettingsColumn(year, key, sheet, { name, label, format, group } = {}, actor) {
+  const r = await addColumn(year, key, sheet, name, actor);
+  if (!r.ok) return r;
+  // Settings changes below are announced with it.
+  const done = editSheetSettings(year, key, sheet, (s) => ({
+    ...s,
+    columns: s.columns.map((c) =>
+      c.key === r.column
+        ? {
+            ...c,
+            label: String(label || '').replace(/\s+/g, ' ').trim().slice(0, 120) || r.column,
+            format: datasetSettings.FORMATS.includes(format) ? format : 'text',
+            group: String(group || '').replace(/\s+/g, ' ').trim().slice(0, 40) || datasetSettings.groupOf(r.column),
+          }
+        : c
+    ),
+  }));
+  await done;
+  await changed(year, key, 'settings');
+  return r;
+}
+
+/**
+ * A column deleted from Table settings: gone from the sheet, its settings and
+ * merges, and from every row of the sheet — its values are lost (1 Dec 2026).
+ */
+async function deleteColumn(year, key, sheet, column, actor) {
+  const reg = await registry();
+  const entry = await reg.findOne({ year, key });
+  if (!entry || entry.removed) return { ok: false, status: 404, message: 'No such table in this year.' };
+  const target = (entry.sheets || []).find((s) => s.name === sheet);
+  if (!target || !target.columns.includes(column)) return { ok: false, status: 404, message: 'That column is not on this sheet.' };
+  if (target.columns.length <= 1) return { ok: false, status: 400, message: 'A sheet keeps at least one column.' };
+  if (String(column).startsWith('$') || String(column).includes('.')) return { ok: false, status: 400, message: 'That column cannot be deleted here.' };
+  await reg.updateOne(
+    { year, key, 'sheets.name': sheet },
+    { $pull: { 'sheets.$.columns': column }, $set: { updatedAt: new Date(), updatedBy: actor?.username || 'unknown' } }
+  );
+  await editSheetSettings(year, key, sheet, (s) => ({
+    ...s,
+    serial: s.serial === column ? '' : s.serial,
+    columns: s.columns.filter((c) => c.key !== column),
+    merges: s.merges.map((m) => ({ ...m, columns: m.columns.filter((c) => c !== column) })).filter((m) => m.columns.length >= 2),
+  }));
+  const col = await rows();
+  const { modifiedCount } = await col.updateMany({ year, dataset: key, sheet }, { $unset: { [`data.${column}`]: '' } });
+  await changed(year, key, 'rows');
+  return { ok: true, column, rows: modifiedCount };
 }
 
 async function deleteRow(year, key, id) {
@@ -530,6 +947,7 @@ async function deleteRow(year, key, id) {
   if (!deleted || !deleted.sheet) return { ok: false, status: 404, message: 'Row not found in this year\'s dataset.' };
   const reg = await registry();
   await reg.updateOne({ year, key, 'sheets.name': deleted.sheet }, { $inc: { rowCount: -1, 'sheets.$.rows': -1 } });
+  await changed(year, key, 'rows');
   return { ok: true };
 }
 
@@ -583,4 +1001,15 @@ module.exports = {
   readSheet,
   sheetsToImport,
   columnName,
+  importUpload,
+  getSettings,
+  saveSettings,
+  removeDataset,
+  allRows,
+  allRowsCompact,
+  columnValues,
+  versionOf,
+  changed,
+  addSettingsColumn,
+  deleteColumn,
 };

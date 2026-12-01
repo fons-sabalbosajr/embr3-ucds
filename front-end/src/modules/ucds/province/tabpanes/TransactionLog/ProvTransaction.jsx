@@ -53,7 +53,7 @@ const LABEL = {
   pismu_tracking: "Received by (PISMU)", pismu_count_month: "Count month", with_nov: "With a previous NOV", emp_total: "Number of employees", wwtf_type: "Type of WWTF",
   bod: "BOD", ecc_cnc: "ECC/CNC", permit_process: "ECC process", date_approved: "ECC approved", date_amended: "ECC amended", pd1586: "PD 1586 NOV recommendation",
   pto_code: "PTO", pto_issued: "PTO issued", pto_expiration: "PTO expires", ra8749: "RA 8749 NOV recommendation", wwdp_code: "WWDP", wwdp_issued: "WWDP issued",
-  wwdp_expiration: "WWDP expires", ra9275: "RA 9275 NOV recommendation", haz_id: "HWG ID", haz_issued: "HWG ID issued", ra6969: "RA 6969 NOV recommendation",
+  wwdp_expiration: "WWDP expires", ra9275: "RA 9275 NOV recommendation", haz_id: "HAZ", haz_issued: "HAZ issued", ra6969: "RA 6969 NOV recommendation",
   pco_no: "PCO no.", pco_name: "PCO name", pco_validity: "PCO valid until",
 };
 const labelOf = (f) => LABEL[f] || String(f || "").replace(/_/g, " ").replace(/^\w/, (c) => c.toUpperCase());

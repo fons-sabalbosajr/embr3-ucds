@@ -118,7 +118,7 @@ export const reducedMotion = () => {
   }
 };
 
-export const KIND_LABEL = { ecc: "ECC/CNC", pto: "PTO", wwdp: "WWDP", haz: "HWG ID", pco: "PCO", chemical: "Chemical permit", importer: "Importer clearance", tsd: "TSD", trc: "TP/TRC" };
+export const KIND_LABEL = { ecc: "ECC/CNC", pto: "PTO", wwdp: "WWDP", haz: "HAZ", pco: "PCO", chemical: "Chemical permit", importer: "Importer clearance", tsd: "TSD", trc: "TP/TRC" };
 // The permits followed one by one: different things, never added together.
 export const MAIN_KINDS = ["ecc", "pto", "wwdp", "haz", "pco"];
 export const EXTRA_KINDS = ["tsd", "trc", "chemical", "importer"];

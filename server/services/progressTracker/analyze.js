@@ -259,7 +259,7 @@ function colourRgb(col) {
 
 // A row of a newly issued list is highlighted when one fill covers this share
 // of its table's columns or more (two cells at least): the masterlist holder
-// colours the row. A single shaded cell is formatting — the HWG ID list shades
+// colours the row. A single shaded cell is formatting — the HAZ list shades
 // its whole HW GR No. column "White, Darker 5%" on every sheet — not a row
 // coloured as looked up.
 const ROW_FILL_SHARE = 0.25;
@@ -754,7 +754,7 @@ function analyzeRaw(wb, { baseSerials = null } = {}) {
 const PERMIT_HEADER = /reference ?no|ref\.? ?no|hw ?gr ?no|registration ?no|certificate ?no|permit ?no|ecc ?no|^id ?no/i;
 const PROVINCE_HEADER = /^province$/i;
 // "Application Type" (PTO, WWDP: New - Regular / Renewal) or "Sub Type"
-// (HWG ID, TSD, TRC: New / Renewal / Amendment).
+// (HAZ, TSD, TRC: New / Renewal / Amendment).
 const TYPE_HEADER = /^(application type|sub ?type)$/i;
 const typeOf = (v) => (/renew|amend/i.test(String(v || '')) ? 'renewal' : /new/i.test(String(v || '')) ? 'new' : null);
 // The Planning Unit's mark for a firm of the Healthcare / TSD / TRC universe
@@ -770,7 +770,7 @@ const YES = /^(y|yes|oo|true|1|x|✓|✔)$/i;
 const HEALTHCARE_PSIC = /hospital|clinic|health|medical|nursing|dental|laborator|pharma|drug|veterinar|hazardous|treatment and disposal|waste (treatment|collection)|collection of (hazardous|waste)|transport.*waste|funeral|mortuar|crematori/i;
 const PSIC_HEADER = /psic|industry ?classification/i;
 // A sheet of a newly issued list that holds the healthcare / TSD / TRC firms
-// apart from the provinces (the HWG ID list's "Healthcare").
+// apart from the provinces (the HAZ list's "Healthcare").
 const HEALTHCARE_SHEET = /health|tsd|trc|transporter/i;
 // Sanitary landfills on the newly issued lists: a row whose firm, project,
 // type or PSIC description names one (not its address). Counted as the
@@ -996,7 +996,7 @@ function provinceCell(v) {
  * The rows a newly issued list is counted by — as its worksheets count them
  * (the WWDP list's way, and every list's alike):
  *   province worksheets (AURORA (44), BATAAN (292)…), with the healthcare
- *     firms' own sheet when the list keeps them apart (the HWG ID list's
+ *     firms' own sheet when the list keeps them apart (the HAZ list's
  *     "Healthcare"), holding at least as many rows as any summary sheet
  *     (CONSOLIDATED, GENERAL, Sheet1…): every row on them, the summary — and
  *     any sheet beside it (OCTOBER 2026) — not counted; a number on two rows

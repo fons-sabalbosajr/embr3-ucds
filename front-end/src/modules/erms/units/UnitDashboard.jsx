@@ -23,6 +23,7 @@ import { useUnits } from "./useUnits";
 import { formatValue, unitTheme } from "./unitTheme";
 import { settingsPath } from "../settingsPath";
 import PortalSummaryCard from "../../portal/PortalSummaryCard";
+import BulletinCard from "../../../shared/components/bulletin/BulletinCard";
 import DocTitle from "../../portal/DocTitle";
 import { fetchDesk } from "../../portal/portalService";
 
@@ -86,53 +87,81 @@ const UnitDashboard = () => {
 
   return (
     <Space direction="vertical" size={16} style={{ width: "100%" }}>
-      {/* The day's work first. */}
-      <UnitHeader
-        unit={unit}
-        title={unitConfig?.label || theme.label}
-        actions={
-          <>
-            {unitConfig && <QuickSearch unit={unit} />}
-            {unitConfig?.canFile && (
-              <Link to={`${documentsUrl}?upload=1`}>
-                <Button type="primary" icon={<CloudUploadOutlined />}>Upload document</Button>
-              </Link>
-            )}
-            <Link to={documentsUrl}>
-              <Button icon={<FileSearchOutlined />}>Document Library</Button>
-            </Link>
-            {canDecide && (
-              <Link to="/e-universe/erms/portal-requests">
-                <Badge count={pending} size="small" offset={[-2, 2]}>
-                  <Button icon={<MailOutlined />}>Portal requests</Button>
-                </Badge>
-              </Link>
-            )}
-            <Link to={settingsPath(unit)}>
-              <Button icon={<SettingOutlined />}>Settings</Button>
-            </Link>
-          </>
-        }
-      />
+      {/* At the top: the page's header, what needs attention and the counts on
+          the left; the Bulletin — announcements and version updates — at the
+          upper right, from the top of the page down to the counts, as on the
+          Records dashboard (1 Dec 2026). */}
+      <Row gutter={[12, 12]} align="stretch">
+        <Col xs={24} xl={18}>
+          <Space direction="vertical" size={16} style={{ width: "100%" }}>
+            {/* The day's work first. */}
+            <UnitHeader
+              unit={unit}
+              title={unitConfig?.label || theme.label}
+              actions={
+                <>
+                  {unitConfig && <QuickSearch unit={unit} />}
+                  {unitConfig?.canFile && (
+                    <Link to={`${documentsUrl}?upload=1`}>
+                      <Button type="primary" icon={<CloudUploadOutlined />}>Upload document</Button>
+                    </Link>
+                  )}
+                  <Link to={documentsUrl}>
+                    <Button icon={<FileSearchOutlined />}>Document Library</Button>
+                  </Link>
+                  {canDecide && (
+                    <Link to="/e-universe/erms/portal-requests">
+                      <Badge count={pending} size="small" offset={[-2, 2]}>
+                        <Button icon={<MailOutlined />}>Portal requests</Button>
+                      </Badge>
+                    </Link>
+                  )}
+                  <Link to={settingsPath(unit)}>
+                    <Button icon={<SettingOutlined />}>Settings</Button>
+                  </Link>
+                </>
+              }
+            />
 
-      {/* What needs attention — sharing the row, however many there are. */}
-      <Row gutter={[12, 12]}>
-        {canDecide && (
-          <Col flex="1 1 170px">
-            <AttentionTile icon={<MailOutlined />} label="Portal requests waiting" value={pending} tone="warning" to="/e-universe/erms/portal-requests" loading={inbox.isLoading} hint={pending ? "to decide" : "none"} />
-          </Col>
-        )}
-        <Col flex="1 1 170px">
-          <AttentionTile icon={<UploadOutlined />} label="Filed here, last 30 days" value={data?.uploadedLast30Days || 0} tone="info" to={documentsUrl} loading={loading} hint="documents" />
+            {/* What needs attention — sharing the row, however many there are. */}
+            <Row gutter={[12, 12]}>
+              {canDecide && (
+                <Col flex="1 1 170px">
+                  <AttentionTile icon={<MailOutlined />} label="Portal requests waiting" value={pending} tone="warning" to="/e-universe/erms/portal-requests" loading={inbox.isLoading} hint={pending ? "to decide" : "none"} />
+                </Col>
+              )}
+              <Col flex="1 1 170px">
+                <AttentionTile icon={<UploadOutlined />} label="Filed here, last 30 days" value={data?.uploadedLast30Days || 0} tone="info" to={documentsUrl} loading={loading} hint="documents" />
+              </Col>
+              <Col flex="1 1 170px">
+                <AttentionTile icon={<CalendarOutlined />} label={`Filed in ${thisYear}`} value={data?.filedThisYear || 0} tone="ok" to={documentsUrl} loading={loading} hint="so far" />
+              </Col>
+              <Col flex="1 1 170px">
+                <AttentionTile icon={<FileExclamationOutlined />} label="Without a file on the share" value={data?.withoutFile || 0} tone="warning" to={documentsUrl} loading={loading} hint={data?.withoutFile ? "to file" : "none"} />
+              </Col>
+              <Col flex="1 1 170px">
+                <AttentionTile icon={<DesktopOutlined />} label="From the desktop system" value={data?.fromDesktop || 0} tone="info" loading={loading} hint="migrated" />
+              </Col>
+            </Row>
+
+            {/* Every kind of document the unit keeps, counted. */}
+            <Row gutter={[12, 12]}>
+              <Col xs={12} md={6}>
+                <StatTile title="Documents filed" value={data?.total} loading={loading} onClick={() => navigate(documentsUrl)} />
+              </Col>
+              <Col xs={12} md={6}>
+                <StatTile title="Provinces with documents" value={data?.byProvince?.filter((p) => p.province).length || 0} suffix={<Text type="secondary" style={{ fontSize: 14 }}>of 7</Text>} loading={loading} />
+              </Col>
+              {(data?.byType || []).map((t) => (
+                <Col xs={12} md={6} key={t.docType}>
+                  <StatTile title={t.label} value={t.count} loading={loading} onClick={() => navigate(`${documentsUrl}?docType=${encodeURIComponent(t.docType)}`)} />
+                </Col>
+              ))}
+            </Row>
+          </Space>
         </Col>
-        <Col flex="1 1 170px">
-          <AttentionTile icon={<CalendarOutlined />} label={`Filed in ${thisYear}`} value={data?.filedThisYear || 0} tone="ok" to={documentsUrl} loading={loading} hint="so far" />
-        </Col>
-        <Col flex="1 1 170px">
-          <AttentionTile icon={<FileExclamationOutlined />} label="Without a file on the share" value={data?.withoutFile || 0} tone="warning" to={documentsUrl} loading={loading} hint={data?.withoutFile ? "to file" : "none"} />
-        </Col>
-        <Col flex="1 1 170px">
-          <AttentionTile icon={<DesktopOutlined />} label="From the desktop system" value={data?.fromDesktop || 0} tone="info" loading={loading} hint="migrated" />
+        <Col xs={24} xl={6} className="bl-slot">
+          <BulletinCard fill />
         </Col>
       </Row>
 
@@ -161,21 +190,6 @@ const UnitDashboard = () => {
 
       {/* The public Document Portal, for this unit's documents. */}
       {canDecide && <PortalSummaryCard source={unit} accent={theme.accent} />}
-
-      {/* Every kind of document the unit keeps, counted. */}
-      <Row gutter={[12, 12]}>
-        <Col xs={12} md={6}>
-          <StatTile title="Documents filed" value={data?.total} loading={loading} onClick={() => navigate(documentsUrl)} />
-        </Col>
-        <Col xs={12} md={6}>
-          <StatTile title="Provinces with documents" value={data?.byProvince?.filter((p) => p.province).length || 0} suffix={<Text type="secondary" style={{ fontSize: 14 }}>of 7</Text>} loading={loading} />
-        </Col>
-        {(data?.byType || []).map((t) => (
-          <Col xs={12} md={6} key={t.docType}>
-            <StatTile title={t.label} value={t.count} loading={loading} onClick={() => navigate(`${documentsUrl}?docType=${encodeURIComponent(t.docType)}`)} />
-          </Col>
-        ))}
-      </Row>
 
       <Row gutter={[12, 12]}>
         <Col xs={24} lg={8}>

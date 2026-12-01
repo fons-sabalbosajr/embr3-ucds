@@ -210,9 +210,15 @@ const QuickSearch = ({ unit = "records" }) => {
       />
 
       {/* The record itself, in a window over the results. */}
+      {/* Floating beside the scan's window (either comes to the front on a
+          click); closing it closes the scan opened with it. */}
       <FloatingModal
         open={Boolean(details)}
-        onCancel={() => setDetails(null)}
+        floating
+        onCancel={() => {
+          setDetails(null);
+          setViewing(null);
+        }}
         width={1100}
         maxHeight="88vh"
         title={<Text type="secondary" style={{ fontSize: 13 }}>Record details · <span style={{ fontFamily: "monospace" }}>{details}</span></Text>}

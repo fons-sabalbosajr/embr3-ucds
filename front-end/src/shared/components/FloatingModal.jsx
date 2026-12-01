@@ -12,7 +12,34 @@ import "./floatingmodal.css";
 // `floating`: no dark mask behind it, and the page (or another window)
 // stays usable while it is open. `extra` sits at the right of the title bar,
 // after the minimise button and just before the close X.
+//
+// Several windows open at once (a record's details and its scan) take turns
+// in front, like a desktop's: a click anywhere in one brings it over the
+// others (1 Dec 2026). Each window opens on top.
 // ---------------------------------------------------------------------------
+
+// The stacking of the open windows, last in front: layers from Ant Design's
+// modal layer (1000) up, two apart — a handful of windows stays well under
+// the confirmation dialogs (1060) and messages, which must stay on top.
+const stack = [];
+const listeners = new Set();
+const notify = () => listeners.forEach((l) => l());
+const raise = (id) => {
+  const i = stack.indexOf(id);
+  if (i === stack.length - 1 && i >= 0) return;
+  if (i >= 0) stack.splice(i, 1);
+  stack.push(id);
+  notify();
+};
+const drop = (id) => {
+  const i = stack.indexOf(id);
+  if (i >= 0) {
+    stack.splice(i, 1);
+    notify();
+  }
+};
+const layerOf = (id) => 1000 + Math.max(0, stack.indexOf(id)) * 2;
+let lastId = 0;
 
 const FloatingModal = ({
   open,
@@ -37,14 +64,34 @@ const FloatingModal = ({
   const [pos, setPos] = useState({ x: 0, y: 0 });
   const [minimized, setMinimized] = useState(false);
   const drag = useRef(null);
+  const id = useRef(0);
+  if (!id.current) id.current = ++lastId;
+  const [, restack] = useState(0);
 
-  // Each opening starts where a dialog starts, full size.
+  // Re-render when the stacking changes, so the layer follows.
+  useEffect(() => {
+    const onChange = () => restack((n) => n + 1);
+    listeners.add(onChange);
+    return () => {
+      listeners.delete(onChange);
+      drop(id.current);
+    };
+  }, []);
+
+  // Each opening starts where a dialog starts, full size, in front.
   useEffect(() => {
     if (open) {
       setPos({ x: 0, y: 0 });
       setMinimized(false);
+      raise(id.current);
+    } else {
+      drop(id.current);
     }
   }, [open]);
+
+  // A click in the window brings it over the other open ones.
+  const toFront = () => raise(id.current);
+  const layer = layerOf(id.current);
 
   const onPointerDown = (e) => {
     if (e.button !== 0 || minimized || e.target.closest("button, a, input, .ant-tag-close-icon")) return;
@@ -112,10 +159,15 @@ const FloatingModal = ({
       width={minimized ? 340 : resizable ? "fit-content" : typeof width === "number" ? `min(${width}px, 96vw)` : width}
       style={minimized ? { position: "fixed", top: "auto", bottom: 12, right: 12, margin: 0, paddingBottom: 0 } : { top }}
       mask={!floating && !minimized}
+      zIndex={layer}
       maskClosable={false}
       wrapClassName={floating || minimized ? "eu-float-wrap" : undefined}
       destroyOnHidden={destroyOnHidden}
-      modalRender={(node) => <div style={{ transform: `translate(${pos.x}px, ${pos.y}px)` }}>{node}</div>}
+      modalRender={(node) => (
+        <div style={{ transform: `translate(${pos.x}px, ${pos.y}px)` }} onPointerDownCapture={toFront}>
+          {node}
+        </div>
+      )}
       styles={{
         content: minimized
           ? { padding: "8px 12px" }

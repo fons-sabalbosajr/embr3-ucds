@@ -66,7 +66,7 @@
   gap: 6px;
   width: 100%;
   overflow-x: auto;
-  scrollbar-width: thin;
+  /* scrollbar: the themed one (index.css) */
 }
 .mp-filters > * {
   min-width: 0;

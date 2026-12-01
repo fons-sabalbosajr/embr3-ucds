@@ -21,12 +21,12 @@ const { Text } = Typography;
 //      the permits by kind (ECC/CNC with its share of the firms) — counted
 //      as the sheet counts them: "In-process", "Interconnected" and
 //      "App No." entries are not permits yet (shown apart, as pending). PTO,
-//      WWDP and HWG ID alike: the newly issued ones added, renewed and new;
+//      WWDP and HAZ alike: the newly issued ones added, renewed and new;
 //   2. the masterlist: the newly issued lists' sizes, as their province
 //      sheets count them — AURORA (44) is 44: every row on the sheet, the
 //      healthcare firms marked in its column and the sanitary landfills
 //      alike, each shown under it ("of which"); HEALTHCARE: the firms the
-//      lists keep apart (the HWG ID list's Healthcare sheet, TSD, TP/TRC);
+//      lists keep apart (the HAZ list's Healthcare sheet, TSD, TP/TRC);
 //   3. "Added permits to universe": of each list, the permits already in the
 //      RAW data — NEW, UPDATED (a renewal), FIRM NEW (with a firm added this
 //      updating) — their sum, the list's count and the share done;
@@ -47,13 +47,13 @@ const SHORT = { Aurora: "AU", Bataan: "BA", Bulacan: "BU", Nueva_Ecija: "NE", Pa
 const LISTS = [
   { key: "wwdp", label: "DP", name: "WWDP" },
   { key: "pto", label: "PTO", name: "PTO" },
-  { key: "haz", label: "HAZ", name: "HWG ID" },
+  { key: "haz", label: "HAZ", name: "HAZ" },
   { key: "ecc", label: "ECC", name: "ECC/CNC" },
 ];
 const sumOf = (o) => Object.values(o || {}).reduce((a, v) => a + (Number(v) || 0), 0);
 // The kinds of newly issued list the interpretation can read, and their names here.
 const HL_KINDS = ["wwdp", "pto", "haz", "ecc", "pco", "tsd", "trc", "chemical", "importer"];
-const KIND_NAME = { wwdp: "DP", pto: "PTO", haz: "HWG ID", ecc: "ECC/CNC", pco: "PCO", tsd: "TSD", trc: "TP/TRC", chemical: "Chemical", importer: "Importer" };
+const KIND_NAME = { wwdp: "DP", pto: "PTO", haz: "HAZ", ecc: "ECC/CNC", pco: "PCO", tsd: "TSD", trc: "TP/TRC", chemical: "Chemical", importer: "Importer" };
 // Whole percents, rounded down: 100% only when every one is done.
 const share = (a, b) => Math.floor((a / b) * 100 + 1e-9);
 const pctText = (a, b) => (b ? `${share(a, b)}%` : "");
@@ -88,7 +88,7 @@ export default function TrackingSummary({ matrix = [], checkedAt, seasonName, na
   const fresh = (u, k) => status(u, k, "new") + status(u, k, "firmNew");
   const newlyAdded = (u, k) => renewed(u, k) + fresh(u, k);
 
-  // Block 1: the rows of the province matrix. PTO, WWDP and HWG ID alike:
+  // Block 1: the rows of the province matrix. PTO, WWDP and HAZ alike:
   // the permits now, then those added from the newly issued list.
   const kindRows = (k, label) => [
     { label, get: (u) => permit(u, k), strong: true },
@@ -108,7 +108,7 @@ export default function TrackingSummary({ matrix = [], checkedAt, seasonName, na
     { label: "n% of the firms", pct: (u) => [permit(u, "ecc"), u.rows], sub: true },
     ...kindRows("pto", "PTO"),
     ...kindRows("wwdp", "WWDP"),
-    ...kindRows("haz", "HWG ID"),
+    ...kindRows("haz", "HAZ"),
     { label: "TSD", get: (u) => permit(u, "tsd") },
     { label: "TP/TRC", get: (u) => permit(u, "trc") },
     { label: "PCO", get: (u) => permit(u, "pco") },
@@ -119,7 +119,7 @@ export default function TrackingSummary({ matrix = [], checkedAt, seasonName, na
   const masterKinds = [
     { key: "wwdp", label: "WWDP" },
     { key: "pto", label: "PTO" },
-    { key: "haz", label: "HWG ID" },
+    { key: "haz", label: "HAZ" },
     { key: "ecc", label: "ECC" },
     { key: "tsd", label: "TSD" },
     { key: "trc", label: "TP/TRC" },

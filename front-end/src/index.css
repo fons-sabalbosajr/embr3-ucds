@@ -374,25 +374,31 @@ body {
 }
 
 /* ========== Scrollbars ==========
-   One thin scrollbar everywhere, coloured from the theme: the thumb is a
-   translucent ink so it reads on any surface (a card, the sider, a modal)
-   in either mode, and fills in on hover. Firefox takes the two-property
-   form; WebKit takes the pseudo-elements. The old per-table grey bars are
-   overridden by these. */
+   One thin scrollbar everywhere (4px), coloured from the theme: the thumb is
+   the accent (ThemeProvider's --eu-accent), translucent so it reads on any
+   surface (a card, a table, a modal) in either mode, firmer on hover and
+   solid while dragged. Firefox takes the two-property form; WebKit takes the
+   pseudo-elements; the virtual lists of tables, selects and the spreadsheet
+   draw their own bar, styled to match below. (1 Dec 2026: thinner, and the
+   accent instead of grey.) */
 :root {
-  --eu-scroll-thumb: rgba(15, 23, 42, 0.28);
-  --eu-scroll-thumb-hover: rgba(15, 23, 42, 0.5);
+  --eu-scroll-size: 4px;
+  --eu-scroll-thumb: color-mix(in srgb, var(--eu-accent, #2f7ecb) 38%, transparent);
+  --eu-scroll-thumb-hover: color-mix(in srgb, var(--eu-accent, #2f7ecb) 70%, transparent);
+  --eu-scroll-thumb-active: var(--eu-accent, #2f7ecb);
   --eu-scroll-track: transparent;
 }
 
 body[data-theme="dark"] {
-  --eu-scroll-thumb: rgba(226, 232, 240, 0.26);
-  --eu-scroll-thumb-hover: rgba(226, 232, 240, 0.48);
+  --eu-scroll-thumb: color-mix(in srgb, var(--eu-accent-light, #8fbfe8) 34%, transparent);
+  --eu-scroll-thumb-hover: color-mix(in srgb, var(--eu-accent-light, #8fbfe8) 62%, transparent);
+  --eu-scroll-thumb-active: var(--eu-accent-light, #8fbfe8);
 }
 
 /* Firefox only: it draws its own "thin" bar and has no pseudo-elements.
    Set for every browser, these two properties made Chromium (121+) ignore
-   the ::-webkit-scrollbar rules below and draw its default bar instead. */
+   the ::-webkit-scrollbar rules below and draw its default bar instead — so
+   nowhere else sets scrollbar-width for every browser either. */
 @supports (-moz-appearance: none) {
   * {
     scrollbar-width: thin;
@@ -400,12 +406,40 @@ body[data-theme="dark"] {
   }
 }
 
-/* Chromium, Edge, Safari: 6px, with a thumb that stays easy to grab — never
-   shorter than 32px — and a 1px clear edge so it floats off the content.
-   Darker under the pointer, the accent while it is being dragged. */
+/* Ant Design's tables set scrollbar-color on .ant-table (antd 5.13+, for its
+   own colours), which every scroll area inside inherits, so Chromium drew
+   them its thick default bar. Back to auto, they take the thin bar below. */
+@supports not (-moz-appearance: none) {
+  .ant-table-wrapper .ant-table,
+  .ant-table-wrapper .ant-table-body,
+  .ant-table-wrapper .ant-table-content,
+  .ant-table-wrapper .ant-table-header,
+  .ant-table-wrapper .ant-table-sticky-scroll {
+    scrollbar-color: auto !important;
+    scrollbar-width: auto !important;
+  }
+}
+/* The sticky horizontal bar a long table pins to the window's foot. */
+.ant-table-sticky-scroll {
+  height: var(--eu-scroll-size) !important;
+  background: transparent !important;
+  border-top: 0 !important;
+}
+.ant-table-sticky-scroll-bar {
+  height: var(--eu-scroll-size) !important;
+  border-radius: 999px !important;
+  background-color: var(--eu-scroll-thumb) !important;
+}
+.ant-table-sticky-scroll-bar:hover,
+.ant-table-sticky-scroll-bar-active {
+  background-color: var(--eu-scroll-thumb-hover) !important;
+}
+
+/* Chromium, Edge, Safari: 4px, with a thumb that stays easy to grab — never
+   shorter than 28px. */
 *::-webkit-scrollbar {
-  width: 6px;
-  height: 6px;
+  width: var(--eu-scroll-size);
+  height: var(--eu-scroll-size);
 }
 
 *::-webkit-scrollbar-track {
@@ -415,10 +449,8 @@ body[data-theme="dark"] {
 *::-webkit-scrollbar-thumb {
   background-color: var(--eu-scroll-thumb);
   border-radius: 999px;
-  border: 1px solid transparent;
-  background-clip: padding-box;
-  min-height: 32px;
-  min-width: 32px;
+  min-height: 28px;
+  min-width: 28px;
 }
 
 *::-webkit-scrollbar-thumb:hover {
@@ -426,7 +458,7 @@ body[data-theme="dark"] {
 }
 
 *::-webkit-scrollbar-thumb:active {
-  background-color: var(--eu-accent, #2f7ecb);
+  background-color: var(--eu-scroll-thumb-active);
 }
 
 *::-webkit-scrollbar-button {
@@ -439,11 +471,36 @@ body[data-theme="dark"] {
   background: transparent;
 }
 
+/* The bars Ant Design draws itself: a virtual table's (the spreadsheet
+   views) and a long select list's — thin and in the theme too. */
+.rc-virtual-list-scrollbar-vertical,
+.ant-table-tbody-virtual-scrollbar-vertical {
+  width: var(--eu-scroll-size) !important;
+}
+.rc-virtual-list-scrollbar-horizontal,
+.ant-table-tbody-virtual-scrollbar-horizontal {
+  height: var(--eu-scroll-size) !important;
+}
+.rc-virtual-list-scrollbar-thumb,
+.ant-table-tbody-virtual-scrollbar-thumb {
+  background: var(--eu-scroll-thumb) !important;
+  border-radius: 999px !important;
+}
+.rc-virtual-list-scrollbar-thumb:hover,
+.ant-table-tbody-virtual-scrollbar-thumb:hover {
+  background: var(--eu-scroll-thumb-hover) !important;
+}
+.rc-virtual-list-scrollbar-thumb-moving,
+.ant-table-tbody-virtual-scrollbar-thumb-moving {
+  background: var(--eu-scroll-thumb-active) !important;
+}
+
 /* The sider is always a dark surface, whatever the reading theme. */
 .ant-layout-sider,
 .ant-layout-sider * {
   --eu-scroll-thumb: rgba(232, 236, 242, 0.28);
   --eu-scroll-thumb-hover: rgba(232, 236, 242, 0.5);
+  --eu-scroll-thumb-active: rgba(232, 236, 242, 0.7);
 }
 
 /* ========== View-only documents ==========

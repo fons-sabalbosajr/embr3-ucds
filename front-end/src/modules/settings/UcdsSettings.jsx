@@ -17,13 +17,17 @@ import {
   Typography,
 } from "antd";
 import { useSearchParams } from "react-router-dom";
-import { CloudUploadOutlined, PlusOutlined, ReloadOutlined, SaveOutlined } from "@ant-design/icons";
+import { CloudUploadOutlined, FileExcelOutlined, PlusOutlined, ReloadOutlined, SaveOutlined, SettingOutlined } from "@ant-design/icons";
 import { message, modal } from "../../shared/feedback";
 import { fetchCurrentUser } from "../../api/universeService";
 import { API_BASE_URL } from "../../config/api";
 import ContentLoading from "../../shared/components/ContentLoading";
 import { useUcdsSettings } from "../../context/UcdsSettingsContext";
 import { useYear } from "../../context/YearContext";
+import DatasetSettingsModal from "../ucds/datasets/DatasetSettingsModal";
+import ImportExcelModal from "../ucds/datasets/ImportExcelModal";
+import DataReferences from "./DataReferences";
+import "./datareferences.css";
 
 const { Text, Paragraph } = Typography;
 
@@ -37,6 +41,9 @@ const { Text, Paragraph } = Typography;
 //                   with import per dataset or per year (Developer)
 //   Year Config     the year containers: create, archive, reopen, and the
 //                   future-year lock the picker and /api/years/select apply
+//   Data references each year container's reference lists and holidays, where
+//                   they were read from, and how "Total no. of days" counts
+//                   (DataReferences.jsx; the Planning Admin may change them)
 //   Display         the page sizes the register and dataset tables open with
 //
 // Everyone with UCDS may read; a Developer or Administrator may change.
@@ -50,7 +57,7 @@ const PAGE_SIZES = [10, 25, 50, 100, 200].map((n) => ({ value: n, label: `${n} r
 
 const UcdsSettings = () => {
   const [params, setParams] = useSearchParams();
-  const tab = ["general", "data", "years", "display"].includes(params.get("tab")) ? params.get("tab") : "general";
+  const tab = ["general", "data", "years", "references", "display"].includes(params.get("tab")) ? params.get("tab") : "general";
   const [me, setMe] = useState(null);
   // Saving pushes the document to every open UCDS screen at once, and the
   // year rules to the sidebar and picker, so nothing waits for a reload.
@@ -63,6 +70,8 @@ const UcdsSettings = () => {
 
   const canEdit = me?.role === "developer" || me?.role === "admin";
   const isDeveloper = me?.role === "developer";
+  // Shapes the year tables and adds them from Excel (server canManageDatasets).
+  const canManageTables = ["developer", "admin", "planning"].includes(me?.role);
 
   const load = useCallback(async () => {
     const [meBody, res] = await Promise.all([fetchCurrentUser().catch(() => ({})), api("/api/ucds/settings")]);
@@ -151,7 +160,7 @@ const UcdsSettings = () => {
     {
       key: "data",
       label: "Data Management",
-      children: <DataManagement isDeveloper={isDeveloper} />,
+      children: <DataManagement isDeveloper={isDeveloper} canManage={canManageTables} />,
     },
     {
       key: "years",
@@ -175,6 +184,11 @@ const UcdsSettings = () => {
           <YearContainers canManage={canEdit} />
         </Space>
       ),
+    },
+    {
+      key: "references",
+      label: "Data references",
+      children: <DataReferences />,
     },
     {
       key: "display",
@@ -211,10 +225,14 @@ const UcdsSettings = () => {
 
 // --- Data Management ----------------------------------------------------------
 
-const DataManagement = ({ isDeveloper }) => {
+const DataManagement = ({ isDeveloper, canManage }) => {
   const [years, setYears] = useState([]);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(null);
+  // Table settings ({ year, key }) and "Add a table from Excel".
+  const [settingsFor, setSettingsFor] = useState(null);
+  const [importing, setImporting] = useState(false);
+  const { activeYear } = useYear();
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -229,6 +247,8 @@ const DataManagement = ({ isDeveloper }) => {
 
   useEffect(() => {
     load();
+    window.addEventListener("ucds:datasets-changed", load);
+    return () => window.removeEventListener("ucds:datasets-changed", load);
   }, [load]);
 
   const importNow = (year, key, label) => {
@@ -262,7 +282,18 @@ const DataManagement = ({ isDeveloper }) => {
 
   const columns = [
     { title: "Year", dataIndex: "year", width: 80, sorter: (a, b) => a.year - b.year, defaultSortOrder: "ascend" },
-    { title: "Dataset", dataIndex: "label", render: (v, r) => <Space><Text strong>{v}</Text>{r.kind === "monitoring-plan" && <Tag color="blue">register</Tag>}</Space> },
+    {
+      title: "Dataset",
+      dataIndex: "label",
+      render: (v, r) => (
+        <Space wrap size={4}>
+          <Text strong delete={r.removed}>{v}</Text>
+          {r.kind === "monitoring-plan" && <Tag color="blue">register</Tag>}
+          {r.source === "upload" && <Tag color="purple">uploaded</Tag>}
+          {r.removed && <Tag color="red">removed</Tag>}
+        </Space>
+      ),
+    },
     { title: "Files", dataIndex: "fileCount", width: 70, align: "right" },
     {
       title: "In the application",
@@ -270,6 +301,8 @@ const DataManagement = ({ isDeveloper }) => {
       render: (_, r) =>
         r.kind === "monitoring-plan" ? (
           <Text type="secondary">edited on the Province screens</Text>
+        ) : r.removed ? (
+          <Text type="secondary">removed from the year; import to bring it back</Text>
         ) : r.imported ? (
           <Text>
             {r.rowCount.toLocaleString()} rows · {r.sheets.length} sheet(s) · {new Date(r.importedAt).toLocaleDateString()}
@@ -281,12 +314,22 @@ const DataManagement = ({ isDeveloper }) => {
     {
       title: "",
       key: "act",
-      width: 130,
+      width: 250,
       render: (_, r) =>
-        isDeveloper && r.kind === "table" ? (
-          <Button size="small" icon={<CloudUploadOutlined />} loading={busy === r.id} onClick={() => importNow(r.year, r.key, r.label)}>
-            {r.imported ? "Re-import" : "Import"}
-          </Button>
+        r.kind === "table" ? (
+          <Space size={6}>
+            {/* Re-import from the data folder (an uploaded table is re-imported on its own page, from a new file). */}
+            {isDeveloper && r.source !== "upload" && (
+              <Button size="small" icon={<CloudUploadOutlined />} loading={busy === r.id} onClick={() => importNow(r.year, r.key, r.label)}>
+                {r.imported ? "Re-import" : "Import"}
+              </Button>
+            )}
+            {r.imported && (canManage || isDeveloper) && (
+              <Button size="small" icon={<SettingOutlined />} onClick={() => setSettingsFor({ year: r.year, key: r.key })}>
+                Table settings
+              </Button>
+            )}
+          </Space>
         ) : null,
     },
   ];
@@ -298,6 +341,11 @@ const DataManagement = ({ isDeveloper }) => {
       extra={
         <Space>
           <Button size="small" icon={<ReloadOutlined />} onClick={load}>Refresh</Button>
+          {canManage && (
+            <Button size="small" type="primary" icon={<FileExcelOutlined />} onClick={() => setImporting(true)}>
+              Add a table from Excel
+            </Button>
+          )}
           {isDeveloper &&
             years.map((y) => (
               <Button key={y.year} size="small" loading={busy === `${y.year}:*`} onClick={() => importNow(y.year, null)}>
@@ -308,10 +356,18 @@ const DataManagement = ({ isDeveloper }) => {
       }
     >
       <Paragraph type="secondary">
-        What the server finds under <Text code>data/ucd &lt;year&gt;/</Text>, and whether each spreadsheet has been read
-        into the application. Importing replaces that dataset's rows for that year; nothing else is touched.
+        What the server finds under <Text code>data/ucd &lt;year&gt;/</Text>, the tables added from Excel, and whether each
+        has been read into the application. Importing replaces that dataset's rows for that year; nothing else is touched.
+        Table settings shape how a table reads — column names and formats, merged columns, tab and menu names.
       </Paragraph>
-      <Table size="small" rowKey="id" loading={loading} columns={columns} dataSource={rows} pagination={false} scroll={{ x: 720 }} />
+      <Table size="small" rowKey="id" loading={loading} columns={columns} dataSource={rows} pagination={false} scroll={{ x: 820 }} />
+      <DatasetSettingsModal open={Boolean(settingsFor)} year={settingsFor?.year} datasetKey={settingsFor?.key} onClose={() => setSettingsFor(null)} />
+      <ImportExcelModal
+        open={importing}
+        years={years.map((y) => y.year).sort((a, b) => b - a)}
+        defaultYear={activeYear || years.map((y) => y.year).sort((a, b) => b - a)[0]}
+        onClose={() => setImporting(false)}
+      />
     </Card>
   );
 };

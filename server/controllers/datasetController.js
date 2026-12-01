@@ -1,6 +1,6 @@
 const datasets = require('../services/datasetService');
 const { principalOf } = require('../middleware/auth');
-const { authorizedYears, hasCapability, isDeveloper } = require('../services/authorization');
+const { authorizedYears, hasCapability, isDeveloper, roleOf } = require('../services/authorization');
 const settings = require('../services/ucdsSettings');
 
 // ---------------------------------------------------------------------------
@@ -36,16 +36,30 @@ async function listForActiveYear(req, res, next) {
 async function describe(req, res, next) {
   try {
     const d = await datasets.describe(req.activeYear, req.params.key);
-    if (!d) return res.status(404).json({ code: 'DATASET_NOT_FOUND', message: 'No such dataset for this year.' });
-    return res.json({ year: req.activeYear, dataset: d });
+    if (!d || d.removed) return res.status(404).json({ code: 'DATASET_NOT_FOUND', message: 'No such dataset for this year.' });
+    const shown = d.imported ? await datasets.getSettings(req.activeYear, req.params.key) : null;
+    return res.json({ year: req.activeYear, dataset: { ...d, settings: shown }, canManage: canManageDatasets(req), canRemove: isDeveloper(principalOf(req)) });
   } catch (error) {
     return next(error);
   }
 }
 
+/**
+ * A request naming the table's version (?v=, from its describe) may be kept by
+ * the browser: the rows of a version never change — a write raises it — so the
+ * same address always answers the same. Without it, nothing is kept.
+ */
+async function cacheByVersion(req, res) {
+  const asked = req.query.v;
+  if (asked === undefined) return res.setHeader('Cache-Control', 'no-store');
+  const current = await datasets.versionOf(req.activeYear, req.params.key);
+  res.setHeader('Cache-Control', String(current) === String(asked) ? 'private, max-age=600' : 'no-store');
+}
+
 async function rowsPage(req, res, next) {
   try {
     const { sheet, page, pageSize, q, sortBy, sortDir } = req.query;
+    await cacheByVersion(req, res);
     res.json(await datasets.listRows(req.activeYear, req.params.key, { sheet, page, pageSize, q, sortBy, sortDir }));
   } catch (error) {
     next(error);
@@ -167,7 +181,7 @@ async function importForYear(req, res, next) {
     const year = Number(req.body?.year);
     if (!(await authorizedYears(user)).includes(year)) return res.status(403).json({ message: 'That year container is not available to you.' });
     const [entry] = await datasets.registryFor([year]);
-    const wanted = req.body?.key ? [String(req.body.key)] : (entry?.datasets || []).filter((d) => d.kind === 'table').map((d) => d.key);
+    const wanted = req.body?.key ? [String(req.body.key)] : (entry?.datasets || []).filter((d) => d.kind === 'table' && !d.removed && d.source !== 'upload').map((d) => d.key);
     const results = [];
     for (const key of wanted) {
       const r = await datasets.importDataset(year, key, user);
@@ -407,7 +421,167 @@ async function requireTableEdit(req, res, next) {
   }
 }
 
+// --- a table's settings, uploads and removal (1 Dec 2026) -------------------------------
+
+/**
+ * Who shapes the year tables — their columns' names and formats, merged
+ * columns, tab and menu names — and adds tables from Excel: the Developer,
+ * an Administrator, and the Planning Unit's admin. Removing one is the
+ * Developer's alone.
+ */
+const canManageDatasets = (req) => ['developer', 'admin', 'planning'].includes(roleOf(principalOf(req)));
+
+/**
+ * The year a table's settings or removal is for: the session's container, or
+ * the one Data Management names (?year= or body.year) when the account may
+ * enter it. Null when it may not.
+ */
+async function targetYear(req) {
+  const asked = Number(req.query?.year || req.body?.year);
+  if (!asked || asked === req.activeYear) return req.activeYear;
+  return (await authorizedYears(principalOf(req))).includes(asked) ? asked : null;
+}
+const yearRefused = (res) => res.status(403).json({ message: 'That year container is not available to you.' });
+
+async function getDatasetSettings(req, res, next) {
+  try {
+    const year = await targetYear(req);
+    if (!year) return yearRefused(res);
+    const s = await datasets.getSettings(year, req.params.key);
+    return s ? res.json({ settings: s, canManage: canManageDatasets(req), canRemove: isDeveloper(principalOf(req)) }) : res.status(404).json({ message: 'Import the table before changing its settings.' });
+  } catch (error) {
+    return next(error);
+  }
+}
+
+async function putDatasetSettings(req, res, next) {
+  try {
+    if (!canManageDatasets(req)) return res.status(403).json({ message: 'Only the Developer, an Administrator or the Planning Admin changes table settings.' });
+    const year = await targetYear(req);
+    if (!year) return yearRefused(res);
+    const r = await datasets.saveSettings(year, req.params.key, req.body, principalOf(req));
+    return r.ok ? res.json(r) : res.status(r.status).json(r);
+  } catch (error) {
+    return next(error);
+  }
+}
+
+/** Table settings: a column added to a sheet, empty on every row, with its label, format and tab. */
+async function addSettingsColumn(req, res, next) {
+  try {
+    if (!canManageDatasets(req)) return res.status(403).json({ message: 'Only the Developer, an Administrator or the Planning Admin adds columns.' });
+    const year = await targetYear(req);
+    if (!year) return yearRefused(res);
+    const { sheet, name, label, format, group } = req.body || {};
+    const r = await datasets.addSettingsColumn(year, req.params.key, sheet, { name, label, format, group }, principalOf(req));
+    return r.ok ? res.status(201).json(r) : res.status(r.status).json(r);
+  } catch (error) {
+    return next(error);
+  }
+}
+
+/** Table settings: a column deleted from a sheet, with its values on every row. */
+async function deleteSettingsColumn(req, res, next) {
+  try {
+    if (!canManageDatasets(req)) return res.status(403).json({ message: 'Only the Developer, an Administrator or the Planning Admin deletes columns.' });
+    const year = await targetYear(req);
+    if (!year) return yearRefused(res);
+    const r = await datasets.deleteColumn(year, req.params.key, req.body?.sheet, req.body?.column, principalOf(req));
+    return r.ok ? res.json(r) : res.status(r.status).json(r);
+  } catch (error) {
+    return next(error);
+  }
+}
+
+const isWorkbook = (file) => file && /\.(xlsx|xlsm|xls)$/i.test(file.originalname || '') && file.buffer?.length;
+
+/** A new table in a year's menu from an Excel file (Data Management, or the menu's +). */
+async function uploadDataset(req, res, next) {
+  try {
+    const user = principalOf(req);
+    if (!canManageDatasets(req)) return res.status(403).json({ message: 'Only the Developer, an Administrator or the Planning Admin adds tables from Excel.' });
+    const year = Number(req.body?.year);
+    if (!(await authorizedYears(user)).includes(year)) return res.status(403).json({ message: 'That year container is not available to you.' });
+    if (!isWorkbook(req.file)) return res.status(400).json({ message: 'Choose an Excel workbook (.xlsx or .xls).' });
+    const r = await datasets.importUpload(year, { buffer: req.file.buffer, filename: req.file.originalname, label: req.body?.label }, user);
+    return r.ok ? res.status(201).json({ ...r, year }) : res.status(r.status).json(r);
+  } catch (error) {
+    return next(error);
+  }
+}
+
+/** Replace a table's rows from an Excel file (its Re-import, for a table with no file in the folder). */
+async function replaceFromUpload(req, res, next) {
+  try {
+    if (!canManageDatasets(req)) return res.status(403).json({ message: 'Only the Developer, an Administrator or the Planning Admin re-imports tables.' });
+    if (!isWorkbook(req.file)) return res.status(400).json({ message: 'Choose an Excel workbook (.xlsx or .xls).' });
+    const r = await datasets.importUpload(req.activeYear, { buffer: req.file.buffer, filename: req.file.originalname, key: req.params.key }, principalOf(req));
+    return r.ok ? res.json(r) : res.status(r.status).json(r);
+  } catch (error) {
+    return next(error);
+  }
+}
+
+/** Developer only: take a table off the year (its rows go; an import brings it back). */
+async function removeDataset(req, res, next) {
+  try {
+    if (!isDeveloper(principalOf(req))) return res.status(403).json({ message: 'Only the Developer removes tables.' });
+    const year = await targetYear(req);
+    if (!year) return yearRefused(res);
+    const r = await datasets.removeDataset(year, req.params.key, principalOf(req));
+    return r.ok ? res.json(r) : res.status(r.status).json(r);
+  } catch (error) {
+    return next(error);
+  }
+}
+
+/** Every row of a sheet, for the spreadsheet view: compact, from the sheet memory, kept by version. */
+async function allRows(req, res, next) {
+  try {
+    if (!req.query.sheet) return res.status(400).json({ message: 'Name the sheet.' });
+    await cacheByVersion(req, res);
+    return res.json(await datasets.allRowsCompact(req.activeYear, req.params.key, String(req.query.sheet)));
+  } catch (error) {
+    return next(error);
+  }
+}
+
+/** A column's values as suggestions for the record window: ?sheet=&column=&q=. */
+async function columnValues(req, res, next) {
+  try {
+    const { sheet, column, q, limit } = req.query;
+    if (!sheet || !column) return res.status(400).json({ message: 'Name the sheet and the column.' });
+    await cacheByVersion(req, res);
+    return res.json(await datasets.columnValues(req.activeYear, req.params.key, String(sheet), String(column), String(q || '').slice(0, 120), limit));
+  } catch (error) {
+    return next(error);
+  }
+}
+
+/** The table as Excel, as the screen shows it: its labels, its formats, its shown columns. */
+async function exportXlsx(req, res, next) {
+  try {
+    if ((await settings.read()).datasets.export === false) {
+      return res.status(403).json({ code: 'EXPORT_OFF', message: 'Export is switched off in Universe Central DB settings.' });
+    }
+    const shown = await datasets.getSettings(req.activeYear, req.params.key);
+    if (!shown) return res.status(404).json({ message: 'Nothing to export: the dataset has not been imported.' });
+    const buffer = await require('../services/datasetExport').workbook(req.activeYear, req.params.key, shown, {
+      sheet: req.query.sheet || null,
+      ids: Array.isArray(req.body?.ids) ? req.body.ids : null,
+      columns: Array.isArray(req.body?.columns) ? req.body.columns : null,
+    });
+    const name = `${req.activeYear}-${req.params.key}${req.query.sheet ? `-${String(req.query.sheet).replace(/[^A-Za-z0-9]+/g, '-')}` : ''}.xlsx`;
+    res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+    res.setHeader('Content-Disposition', `attachment; filename="${name}"`);
+    return res.send(buffer);
+  } catch (error) {
+    return next(error);
+  }
+}
+
 module.exports = {
+  getDatasetSettings, putDatasetSettings, addSettingsColumn, deleteSettingsColumn, uploadDataset, replaceFromUpload, removeDataset, allRows, columnValues, exportXlsx, canManageDatasets,
   getSettings, putSettings, importForYear, registry, listForActiveYear, describe, rowsPage, createRow, createColumn, updateRow, deleteRow, importDataset, exportCsv,
   listMenuItems, getMenuItem, requireMenuEdit, createMenuItem, updateMenuItem, deleteMenuItem,
   readCustomTable, saveCustomColumns, addCustomRows, updateCustomRow, deleteCustomRows, exportCustomTable, requireTableEdit,

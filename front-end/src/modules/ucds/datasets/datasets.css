@@ -86,3 +86,332 @@
 .ds-record .ds-record-form .ant-form-item {
   margin-bottom: 10px;
 }
+
+/* --- Values as the table's settings format them (datasetFormat.jsx) --------- */
+
+/* A merged column: the name in strong type, the address under it. */
+.dataset-table .ds-cell-merged {
+  -webkit-line-clamp: 4;
+  line-clamp: 4;
+}
+.ds-merged-lead {
+  font-weight: 600;
+}
+.ds-merged-rest {
+  font-size: 12px;
+  opacity: 0.75;
+}
+/* Excel's checkboxes: shown, not clicked, in the table. */
+.ds-check {
+  pointer-events: none;
+}
+.dataset-table td .ds-format-checkbox {
+  text-align: center;
+}
+.dataset-table .ds-format-date,
+.dataset-table .ds-format-amount,
+.dataset-table .ds-format-number {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.ds-iis {
+  font-family: monospace;
+  margin-right: 6px;
+}
+.ds-url {
+  white-space: nowrap;
+}
+
+/* --- Table settings (DatasetSettingsModal.jsx) ------------------------------ */
+.ds-settings-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-bottom: 8px;
+}
+.ds-settings-row > .ant-typography-strong {
+  min-width: 90px;
+}
+.ds-settings-switch {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+}
+.ds-settings-merges {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.ds-settings-merge {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.ds-settings-foot {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+}
+
+/* The record window's tabs: how many of a tab's fields hold a value. */
+.ds-tab-count {
+  margin-left: 6px;
+  padding: 0 6px;
+  border-radius: 8px;
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  background: rgba(140, 140, 140, 0.15);
+}
+
+/* Table settings: adding a column. */
+.ds-settings-add {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-top: 8px;
+  padding: 8px;
+  border: 1px dashed rgba(140, 140, 140, 0.35);
+  border-radius: 8px;
+}
+
+/* --- Checkboxes by value: green when checked, red when not ------------------
+   A light mark drawn in CSS (datasetFormat FormattedValue), not an antd
+   Checkbox: a page of a checklist sheet shows hundreds of them. */
+.ds-check {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  width: 16px;
+  height: 16px;
+  border-radius: 4px;
+  border: 1.5px solid transparent;
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1;
+  vertical-align: -3px;
+  user-select: none;
+}
+.ds-check.ds-check-on {
+  background: #52c41a;
+  border-color: #52c41a;
+  color: #fff;
+}
+.ds-check.ds-check-off {
+  background: #fff1f0;
+  border-color: #ff4d4f;
+}
+body[data-theme="dark"] .ds-check.ds-check-off {
+  background: rgba(255, 77, 79, 0.12);
+}
+
+/* --- A merged column as a checklist (the Survey's applicable laws) ----------
+   One value per line: its checkbox and its label in one colour — green when
+   checked, red when not. A long label wraps under itself, never cut off, and
+   every line of the list shows (no three-line clamp). */
+.dataset-table .ds-cell.ds-cell-list {
+  display: block;
+  -webkit-line-clamp: unset;
+  line-clamp: unset;
+  overflow: visible;
+}
+.ds-chips {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.ds-chip {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  font-size: 12.5px;
+  line-height: 18px;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  cursor: default;
+}
+.ds-chip .ds-check {
+  margin-top: 1px;
+}
+.ds-chip-label {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+/* Each line its own colour (its place in the merge), readable in both themes;
+   a checked line strong, an unchecked one faded — its checkbox says which,
+   green or red. */
+.ds-chip-c0 .ds-chip-label { color: #1d39c4; }
+.ds-chip-c1 .ds-chip-label { color: #08979c; }
+.ds-chip-c2 .ds-chip-label { color: #7cb305; }
+.ds-chip-c3 .ds-chip-label { color: #d46b08; }
+.ds-chip-c4 .ds-chip-label { color: #0958d9; }
+.ds-chip-c5 .ds-chip-label { color: #c41d7f; }
+.ds-chip-c6 .ds-chip-label { color: #531dab; }
+.ds-chip-c7 .ds-chip-label { color: #d4380d; }
+body[data-theme="dark"] .ds-chip-c0 .ds-chip-label { color: #85a5ff; }
+body[data-theme="dark"] .ds-chip-c1 .ds-chip-label { color: #5cdbd3; }
+body[data-theme="dark"] .ds-chip-c2 .ds-chip-label { color: #d3f261; }
+body[data-theme="dark"] .ds-chip-c3 .ds-chip-label { color: #ffc069; }
+body[data-theme="dark"] .ds-chip-c4 .ds-chip-label { color: #69b1ff; }
+body[data-theme="dark"] .ds-chip-c5 .ds-chip-label { color: #ff85c0; }
+body[data-theme="dark"] .ds-chip-c6 .ds-chip-label { color: #b37feb; }
+body[data-theme="dark"] .ds-chip-c7 .ds-chip-label { color: #ff9c6e; }
+.ds-chip.is-on .ds-chip-label {
+  font-weight: 600;
+}
+.ds-chip.is-off .ds-chip-label {
+  opacity: 0.5;
+}
+
+/* A merged column's heading: an info mark, with what it holds on hover. */
+.ds-merge-heading {
+  cursor: help;
+}
+.ds-merge-info {
+  font-size: 11px;
+  opacity: 0.6;
+  margin-left: 2px;
+}
+.ds-merge-help {
+  max-width: 320px;
+  font-size: 12px;
+}
+.ds-merge-help-cols {
+  margin-top: 4px;
+  opacity: 0.8;
+}
+.ds-merged-part {
+  cursor: default;
+}
+
+/* --- Table settings, in tabs (DatasetSettingsModal.jsx) ---------------------
+   The table and each sheet as card tabs across the top; a sheet's Sheet /
+   Columns / Merged columns as tabs under it; room between everything. */
+.ds-settings-modal .ant-modal-body {
+  padding-top: 8px;
+}
+.ds-settings-nav {
+  min-height: min(68vh, 640px);
+}
+.ds-settings-nav > .ant-tabs-nav {
+  margin-bottom: 0 !important;
+}
+.ds-settings-nav > .ant-tabs-nav .ant-tabs-tab {
+  padding: 8px 16px !important;
+}
+.ds-settings-nav > .ant-tabs-content-holder {
+  padding: 16px 20px 4px;
+  border: 1px solid rgba(140, 140, 140, 0.22);
+  border-top: none;
+  border-radius: 0 0 10px 10px;
+}
+.ds-settings-hidden {
+  opacity: 0.55;
+}
+.ds-settings-pane {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  padding: 4px 4px 12px 0;
+}
+.ds-settings-form .ant-form-item {
+  margin-bottom: 20px;
+}
+.ds-settings-form .ant-form-item-extra,
+.ds-settings-help {
+  font-size: 12px;
+}
+.ds-settings-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+.ds-settings-key {
+  font-size: 12px;
+  white-space: normal;
+  word-break: break-word;
+}
+.ds-settings-columns .ant-table-tbody > tr > td {
+  padding-top: 8px !important;
+  padding-bottom: 8px !important;
+}
+.ds-settings-add {
+  gap: 12px;
+  padding: 14px 16px;
+  margin-top: 0;
+  border-radius: 10px;
+}
+.ds-settings-merges {
+  gap: 16px;
+}
+.ds-settings-merge-card {
+  position: relative;
+  padding: 18px 20px 14px;
+  border: 1px solid rgba(140, 140, 140, 0.25);
+  border-radius: 10px;
+  background: var(--ant-color-bg-container, #fff);
+}
+body[data-theme="dark"] .ds-settings-merge-card {
+  background: rgba(255, 255, 255, 0.02);
+}
+.ds-settings-merge-card .ant-form-item {
+  margin-bottom: 14px;
+}
+.ds-settings-merge-remove {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+}
+.ds-settings-danger {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 16px 18px;
+  border: 1px solid rgba(255, 77, 79, 0.4);
+  border-radius: 10px;
+  background: rgba(255, 77, 79, 0.04);
+}
+
+/* --- The record window's fields (1 Dec 2026) ---------------------------------
+   Viewing, each value sits in a bordered field like the inputs it becomes
+   when editing, not on a borderless tint. */
+.ds-record .rf.is-viewing .rf-value {
+  background: var(--ant-color-bg-container, #fff);
+  border: 1px solid rgba(140, 140, 140, 0.32);
+  border-radius: 6px;
+}
+body[data-theme="dark"] .ds-record .rf.is-viewing .rf-value {
+  background: rgba(255, 255, 255, 0.03);
+  border-color: rgba(255, 255, 255, 0.16);
+}
+.ds-record .rf .ant-select-auto-complete {
+  width: 100%;
+}
+
+/* A suggestion: the value, and how many rows hold it. */
+.ds-suggest {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+.ds-suggest-text {
+  flex: 1 1 auto;
+  min-width: 0;
+  white-space: normal;
+  word-break: break-word;
+}
+.ds-suggest-count {
+  flex: none;
+  font-size: 11px;
+  padding: 0 6px;
+  border-radius: 8px;
+  background: rgba(140, 140, 140, 0.14);
+  opacity: 0.8;
+  font-variant-numeric: tabular-nums;
+}

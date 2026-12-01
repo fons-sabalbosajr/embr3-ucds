@@ -544,3 +544,19 @@
   z-index: 1099;
   background: rgba(0, 0, 0, 0.45);
 }
+
+/* The application's version at the foot of the sider (SideMenu.jsx). */
+.ant-layout-sider .side-menu-version {
+  flex: none;
+  padding: 8px 12px 10px;
+  border-top: 1px solid rgba(232, 236, 242, 0.1);
+  color: rgba(232, 236, 242, 0.5);
+  font-size: 11px;
+  letter-spacing: 0.02em;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  user-select: text;
+}

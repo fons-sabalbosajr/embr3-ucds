@@ -30,7 +30,7 @@ const developerRoutes = require("./routes/developerRoutes");
 const yearRoutes = require("./routes/yearRoutes");
 const orgUnitRoutes = require("./routes/orgUnitRoutes");
 
-const { allowedOrigins, corsOptions } = require("./config/cors");
+const { corsOptions, originCheck } = require("./config/cors");
 const {
   sessionCookieOptions,
   assertSessionSecret,
@@ -114,7 +114,8 @@ app.locals.sessionStore = sessionStore;
 
 require("./middleware/auth").assertAuthNotBypassed();
 
-app.use(cors({ origin: allowedOrigins, credentials: true, exposedHeaders: corsOptions.exposedHeaders }));
+// ALLOWED_ORIGINS, and outside production a dev server on the LAN (config/cors.js).
+app.use(cors({ origin: originCheck, credentials: true, exposedHeaders: corsOptions.exposedHeaders }));
 app.options("*", cors(corsOptions));
 app.use(cookieParser());
 // JSON responses from the register are large and highly compressible; gzip
@@ -161,6 +162,7 @@ app.use(developerRoutes);
 app.use(require("./routes/viewAsRoutes"));
 app.use(yearRoutes);
 app.use(require("./routes/datasetRoutes"));
+app.use(require("./routes/dataReferenceRoutes"));
 // VERA, the in-app assistant (services/vera, controllers/veraController.js).
 app.use(require("./routes/veraRoutes"));
 app.use(require("./routes/holidayRoutes"));

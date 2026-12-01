@@ -90,3 +90,147 @@ describe('the Monitoring Plan template by year', () => {
     expect(templateFor(2026).workingSet.filter((k) => !known.has(k))).toEqual([]);
   });
 });
+
+// ---------------------------------------------------------------------------
+// A year table's settings, worked out from its data (1 Dec 2026).
+// ---------------------------------------------------------------------------
+
+const ds = require('../services/datasetSettings');
+
+describe('a year table\'s settings', () => {
+  it('writes headers in sentence case, keeping the Bureau\'s acronyms', () => {
+    expect(ds.headerLabel('NAME OF FIRM')).toBe('Name of firm');
+    expect(ds.headerLabel('ECC REFERENCE NO')).toBe('ECC reference no');
+    expect(ds.headerLabel('2026 (1ST SEM) IIS NO.')).toBe('2026 (1st sem) IIS no.');
+    expect(ds.headerLabel('Type of Permit/Clearance')).toBe('Type of permit/clearance');
+  });
+
+  it('reads each column\'s format from its heading and values', () => {
+    expect(ds.guessFormat('Date routed to IIS', ['2026-01-12', '2026-02-03'])).toBe('date');
+    expect(ds.guessFormat('IIS NO', ['R3-2026-034995'])).toBe('iis');
+    expect(ds.guessFormat('ECC Reference Code', ['ECC-R03-1311-0463'])).toBe('text');
+    expect(ds.guessFormat('TOTAL NUMBER OF DAYS (Date monitored vs date submitted)', [5, 12])).toBe('text');
+    expect(ds.guessFormat('Air survey', [true, false, 'TRUE'])).toBe('checkbox');
+    expect(ds.guessFormat('Commitments', ['https://drive.google.com/x', 'https://drive.google.com/y'])).toBe('url');
+    expect(ds.guessFormat('Amount', [19500, '10,000.00'])).toBe('amount');
+  });
+
+  it('merges the firm\'s or project\'s name with its address, and hides the running number', () => {
+    expect(ds.nameAndAddress(['NO', 'NAME OF FIRM', 'ADDRESS'])).toEqual({ name: 'NAME OF FIRM', address: 'ADDRESS' });
+    expect(ds.nameAndAddress(['No', 'PROPONENT', 'PROJECT NAME', 'SPECIFIC ADDRESS'])).toEqual({ name: 'PROJECT NAME', address: 'SPECIFIC ADDRESS' });
+    const s = ds.autoSheet({ name: 'Sheet1', columns: ['NO', 'NAME OF FIRM', 'ADDRESS', 'IIS NO'] }, [{ data: { NO: 1, 'NAME OF FIRM': 'Alpha', ADDRESS: 'Angeles', 'IIS NO': 'R3-2026-000123' } }]);
+    expect(s.columns.find((c) => c.key === 'NO').hidden).toBe(true);
+    expect(s.merges[0]).toMatchObject({ label: 'Name of firm and address', columns: ['NAME OF FIRM', 'ADDRESS'] });
+    expect(s.columns.find((c) => c.key === 'IIS NO').format).toBe('iis');
+  });
+
+  it('keeps what was set for the columns still there on a re-import', async () => {
+    const before = { sheets: [{ name: 'S', label: 'Firms', hidden: false, columns: [{ key: 'A', label: 'Alpha', format: 'date', hidden: true }], merges: [{ id: 'm', label: 'AB', columns: ['A', 'B'] }] }] };
+    const after = await ds.settingsFor([{ name: 'S', columns: ['A', 'C'] }], async () => [], before);
+    expect(after.sheets[0].label).toBe('Firms');
+    expect(after.sheets[0].columns[0]).toMatchObject({ key: 'A', label: 'Alpha', format: 'date', hidden: true });
+    expect(after.sheets[0].columns[1].key).toBe('C');
+    expect(after.sheets[0].merges).toEqual([]); // B is gone: one column is no merge
+  });
+
+  it('stores only known sheets, columns and formats from the editor', () => {
+    const clean = ds.cleanSettings(
+      { sheets: [{ name: 'S', label: '  Firms  ', columns: [{ key: 'A', label: 'Alpha', format: 'evil' }, { key: 'Z', label: 'nope' }], merges: [{ label: 'AB', columns: ['A', 'B', 'Z'] }, { label: 'one', columns: ['A'] }] }, { name: 'X' }] },
+      [{ name: 'S', columns: ['A', 'B'] }]
+    );
+    expect(clean.sheets).toHaveLength(1);
+    expect(clean.sheets[0].label).toBe('Firms');
+    expect(clean.sheets[0].columns.map((c) => c.key)).toEqual(['A', 'B']);
+    expect(clean.sheets[0].columns[0].format).toBe('text');
+    expect(clean.sheets[0].merges).toHaveLength(1);
+    expect(clean.sheets[0].merges[0].columns).toEqual(['A', 'B']);
+  });
+});
+
+describe('the API on the office network in development', () => {
+  const cors = require('../config/cors');
+  it('lets in a dev server at a LAN or local address outside production, and only listed origins in production', () => {
+    const env = process.env.NODE_ENV;
+    try {
+      process.env.NODE_ENV = 'development';
+      expect(cors.isDevLanOrigin('http://192.168.0.101:5173')).toBe(true);
+      expect(cors.isDevLanOrigin('http://localhost:4173')).toBe(true);
+      expect(cors.isDevLanOrigin('http://192.168.0.101:3000')).toBe(false);
+      expect(cors.isDevLanOrigin('http://evil.example.com:5173')).toBe(false);
+      expect(cors.isDevLanOrigin('https://192.168.0.101:5173')).toBe(false);
+      process.env.NODE_ENV = 'production';
+      expect(cors.isDevLanOrigin('http://192.168.0.101:5173')).toBe(false);
+    } finally {
+      process.env.NODE_ENV = env;
+    }
+  });
+});
+
+describe('a year table\'s Serial No and record tabs', () => {
+  it('numbers a sheet by its serial, else its running number, else the row\'s place', () => {
+    expect(ds.serialColumn(['No', 'Serial_No', 'Name'])).toBe('Serial_No');
+    expect(ds.serialColumn(['No', 'Name'])).toBe('No');
+    expect(ds.serialColumn(['Province', 'Name'])).toBe('');
+  });
+
+  it('puts each column in a tab by its kind, or by the workbook\'s header band', () => {
+    expect(ds.groupOf('NAME OF FIRM')).toBe('General information');
+    expect(ds.groupOf('PTO CODE')).toBe('Permits and clearances');
+    expect(ds.groupOf('Date monitored')).toBe('Monitoring');
+    expect(ds.groupOf('Zebra')).toBe('Other details');
+    const s = ds.autoSheet({ name: 'S', columns: ['No', 'Project Name'], bands: { 'Project Name': 'GENERAL INFORMATION' } }, []);
+    expect(s.columns.find((c) => c.key === 'Project Name').group).toBe('General information');
+    expect(s.serial).toBe('No');
+  });
+
+  it('reads the header bands from cells merged across the columns above the header', () => {
+    const ws = XLSX.utils.aoa_to_sheet([
+      ['GENERAL INFORMATION', null, 'LEGAL'],
+      ['Name', 'Address', 'Docket no'],
+      ['Alpha', 'Angeles', 'D-1'],
+    ]);
+    ws['!merges'] = [{ s: { r: 0, c: 0 }, e: { r: 0, c: 1 } }];
+    const { bands } = readSheet(XLSX, ws);
+    expect(bands).toEqual({ Name: 'GENERAL INFORMATION', Address: 'GENERAL INFORMATION' });
+  });
+
+  it('stores a Serial No that is one of the sheet\'s columns, or the row\'s place, and a tab per column', () => {
+    const sheets = [{ name: 'S', columns: ['No', 'A'] }];
+    expect(ds.cleanSettings({ sheets: [{ name: 'S', serial: 'A', columns: [{ key: 'A', group: 'Mine' }] }] }, sheets).sheets[0]).toMatchObject({ serial: 'A' });
+    expect(ds.cleanSettings({ sheets: [{ name: 'S', serial: '', columns: [] }] }, sheets).sheets[0].serial).toBe('');
+    const bad = ds.cleanSettings({ sheets: [{ name: 'S', serial: 'nope', columns: [{ key: 'A', group: 'Mine' }] }] }, sheets).sheets[0];
+    expect(bad.serial).toBe('No');
+    expect(bad.columns.find((c) => c.key === 'A').group).toBe('Mine');
+  });
+});
+
+describe('a year table\'s alignment and merged columns', () => {
+  it('aligns checkboxes centre, numbers and amounts right, the rest left, unless set', () => {
+    const s = ds.autoSheet({ name: 'S', columns: ['Air survey', 'Amount', 'Name'] }, [{ data: { 'Air survey': true, Amount: 19500, Name: 'Alpha' } }]);
+    expect(s.columns.map((c) => c.align)).toEqual(['center', 'right', 'left']);
+    const clean = ds.cleanSettings({ sheets: [{ name: 'S', columns: [{ key: 'Name', align: 'right' }, { key: 'Amount', align: 'sideways', format: 'amount' }] }] }, [{ name: 'S', columns: ['Name', 'Amount'] }]);
+    expect(clean.sheets[0].columns.map((c) => c.align)).toEqual(['right', 'right']);
+  });
+
+  it('keeps a merge\'s description and its tags style', () => {
+    const clean = ds.cleanSettings(
+      { sheets: [{ name: 'S', merges: [{ label: 'Applicable laws', columns: ['A', 'B'], separator: 'chips', description: 'The laws the survey covers.' }] }] },
+      [{ name: 'S', columns: ['A', 'B'] }]
+    );
+    expect(clean.sheets[0].merges[0]).toMatchObject({ label: 'Applicable laws', separator: 'chips', description: 'The laws the survey covers.' });
+    const auto = ds.autoSheet({ name: 'S', columns: ['NAME OF FIRM', 'ADDRESS'] }, []);
+    expect(auto.merges[0].description).toMatch(/address/i);
+  });
+});
+
+describe('a year table\'s column widths', () => {
+  it('keeps a width from 60 to 800 pixels for a column or a merge, else works it out', () => {
+    const clean = ds.cleanSettings(
+      { sheets: [{ name: 'S', columns: [{ key: 'A', width: 250 }, { key: 'B', width: 5 }], merges: [{ label: 'M', columns: ['A', 'B'], width: 400 }] }] },
+      [{ name: 'S', columns: ['A', 'B'] }]
+    );
+    expect(clean.sheets[0].columns.map((c) => c.width)).toEqual([250, null]);
+    expect(clean.sheets[0].merges[0].width).toBe(400);
+    expect(ds.widthOf('900')).toBeNull();
+  });
+});
