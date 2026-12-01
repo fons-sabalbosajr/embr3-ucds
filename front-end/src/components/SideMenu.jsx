@@ -654,11 +654,11 @@ const SideMenu = ({ theme, currentUser, collapsed, setCollapsed, mobile = false 
                         <div className="menu-label-wrapper submenu-item-label">{province}</div>
                       ),
                     })),
-                    // From 2027 the year's register carries the healthcare
+                    // From 2026 the year's register carries the healthcare
                     // list (HC- and HCCL- serials) across the provinces: one
                     // screen of its own, scoped by the server to the
                     // provinces the account may see.
-                    ...(y.year >= 2027 && visibleProvinces.length
+                    ...(y.year >= 2026 && visibleProvinces.length
                       ? [
                           {
                             key: isActive ? `/e-universe/province/${HEALTHCARE_ROUTE}` : `y${y.year}/province/${HEALTHCARE_ROUTE}`,

@@ -35,8 +35,8 @@ const WRITE = process.argv.includes('--write');
 const TARGET = `ucds-data-${YEAR}`;
 
 async function main() {
-  if (!(YEAR >= 2027) || !BACKUP) {
-    console.error('Give --year (2027 or later) and --backup <ucds-data-<year>.json>.');
+  if (!(YEAR >= 2026) || !BACKUP) {
+    console.error('Give --year (2026 or later) and --backup <ucds-data-<year>.json>.');
     process.exit(1);
   }
   const docs = EJSON.parse(fs.readFileSync(path.resolve(BACKUP), 'utf8'), { relaxed: false });

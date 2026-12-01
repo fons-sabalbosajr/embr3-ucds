@@ -30,6 +30,14 @@ const { connectToMongo, getDb } = require('../../config/db');
 //                      firm already among the kept records is left out; a
 //                      province sheet's row for that firm stays.
 //
+//   … --with-activity  keep the workbooks' monitoring activity (schedule, dates
+//                      monitored, routed and signed, report tracking): for a
+//                      year already under way, whose workbooks are that year's
+//                      own work (1 Dec 2026: 2026, from "ucd 2026/MONITORING_PLAN",
+//                      about 3,900 firms monitored). 2026 was the last year on
+//                      the shared register; loading it here leaves `ucds-data`,
+//                      and so 2024 and 2025, as they were.
+//
 // Without --write it reads the workbooks and prints what it would load: rows
 // per sheet, serials repeated, and how full each field is.
 //
@@ -37,7 +45,8 @@ const { connectToMongo, getDb } = require('../../config/db');
 // (the IIS numbers of earlier years). The previous year's activity — the
 // schedule, the dates monitored, routed and signed, the report tracking — is
 // left blank for the year's own work, as the RAW workbooks already are for
-// most rows; anything still in them for those columns is not carried over.
+// most rows; anything still in them for those columns is not carried over
+// (unless --with-activity).
 // ---------------------------------------------------------------------------
 
 const arg = (name, fallback) => {
@@ -47,6 +56,7 @@ const arg = (name, fallback) => {
 const YEAR = Number(arg('year'));
 const DIR = path.resolve(arg('dir', path.join(__dirname, '..', '..', '..', 'backups', 'ucd')));
 const WRITE = process.argv.includes('--write');
+const WITH_ACTIVITY = process.argv.includes('--with-activity');
 const TARGET = `ucds-data-${YEAR}`;
 const KEEP_LIVE = String(arg('keep-live', '')).split(',').map((s) => s.trim().toUpperCase()).filter(Boolean);
 // HCCP keeps HCCP-BA, HCCP-BU…; not HC, which would also catch HCCP and HCCL.
@@ -92,14 +102,15 @@ function readWorkbook(file) {
     // The year before's Remarks/Recommendations (blanked for the new year, see
     // YEARLY) are the new year's Latest Status/Recommendations, when the sheet
     // is from before the Monitoring Plan template and has no such column.
-    const latestFrom = fields.includes('latest_status') ? -1 : fields.indexOf('recommendations');
+    // A year's own activity (--with-activity) keeps its Recommendations as they are.
+    const latestFrom = WITH_ACTIVITY || fields.includes('latest_status') ? -1 : fields.indexOf('recommendations');
     const rows = [];
     for (const r of grid.slice(at + 1)) {
       const s = serial(r[fields.indexOf('sort_key')]);
       if (!s) continue;
       const doc = { ...s };
       fields.forEach((f, i) => {
-        if (!f || f === 'sort_key' || YEARLY.has(f)) return;
+        if (!f || f === 'sort_key' || (YEARLY.has(f) && !WITH_ACTIVITY)) return;
         const v = cell(r[i]);
         if (v != null) doc[f] = v;
       });
@@ -114,12 +125,13 @@ function readWorkbook(file) {
   return sheets;
 }
 
-// The Planning Unit's universe workbooks: the RAW exports (…_RAW.xlsx), or the
-// final ones named by year (2027_UNIVERSE_AURORA.xlsx). Not the ECP list or
-// the data-center reference, which sit beside them under other names.
+// The Planning Unit's universe workbooks: the RAW exports (…_RAW.xlsx), the
+// final ones named by year (2027_UNIVERSE_AURORA.xlsx), or the 2026 lists
+// (Z_UNIVERSE_IMPORTERS.xlsx). Not the ECP list or the data-center reference,
+// which sit beside them under other names.
 const isUniverseWorkbook = (f) => {
   const name = path.basename(f);
-  return !/^~\$/.test(name) && (/_RAW\.xlsx$/i.test(name) || /^\d{4}_UNIVERSE_.+\.xlsx$/i.test(name));
+  return !/^~\$/.test(name) && (/_RAW\.xlsx$/i.test(name) || /^(\d{4}|Z)_UNIVERSE_.+\.xlsx$/i.test(name));
 };
 // The healthcare, chemical, importer and TSD/TRC lists: named Z_… (RAW), or
 // kept in a Z_… folder (2027 final).
@@ -135,8 +147,8 @@ const workbooksIn = (dir) =>
     .sort((a, b) => Number(isZList(a)) - Number(isZList(b)) || path.basename(a).localeCompare(path.basename(b)));
 
 async function main() {
-  if (!(YEAR >= 2027 && YEAR <= 2100)) {
-    console.error('Give --year (2027 or later): earlier years keep the shared register.');
+  if (!(YEAR >= 2026 && YEAR <= 2100)) {
+    console.error('Give --year (2026 or later): earlier years keep the shared register.');
     process.exit(1);
   }
   const files = workbooksIn(DIR);

@@ -36,7 +36,16 @@ const SKIP_PATTERN = /outdated|^~\$/i;
 // The Monitoring Plan is the year's monitoring folder; the Survey, its survey
 // spreadsheet. ("2025-ECPs MONITORING.xlsx" is a file, not the plan.)
 const KEEP_FILES = new RegExp(process.env.UCDS_DATASETS || 'survey', 'i');
-const keep = (item) => (item.isDirectory() ? MONITORING_PATTERN.test(item.name) : KEEP_FILES.test(item.name));
+// From 2026 every spreadsheet in the year's folder, and every folder of them,
+// is a menu of its own (1 Dec 2026: the Planning Unit's 2026 and 2027 files —
+// CNC validation, complaints, delisting, ECP, ESWM, GES sampling…). The years
+// before keep the Monitoring Plan and the Survey only.
+const EVERY_FILE_FROM = 2026;
+const keep = (item, year) => {
+  if (MONITORING_PATTERN.test(item.name) && item.isDirectory()) return true;
+  if (year >= EVERY_FILE_FROM) return item.isDirectory() || /\.xlsx?$/i.test(item.name);
+  return !item.isDirectory() && KEEP_FILES.test(item.name);
+};
 
 const ROWS = 'ucds-dataset-rows';
 const REGISTRY = 'ucds-dataset-registry';
@@ -84,6 +93,10 @@ function keyFor(name, year) {
     .slice(0, 40);
 }
 
+const SMALL_WORDS = new Set(['and', 'of', 'the', 'for', 'to', 'in', 'on']);
+// Short capitalised words that are words, not acronyms ("GES SAMPLING LIST").
+const PLAIN_WORDS = new Set(['LIST', 'DATA', 'FILE', 'LOG', 'MAIN', 'NEW', 'OLD', 'ALL']);
+
 /** "2025-CNC VALIDATION.xlsx" -> "CNC Validation"; "ESWM UNIVERSE 2026" -> "ESWM Universe". */
 function labelFor(name, year) {
   const words = String(name)
@@ -95,7 +108,12 @@ function labelFor(name, year) {
     .trim()
     .split(' ')
     .filter(Boolean)
-    .map((w) => (w.length <= 4 && w === w.toUpperCase() ? w : w[0].toUpperCase() + w.slice(1).toLowerCase()));
+    .map((w, i) => {
+      // Short words joining a title ("Cases and Complaints"), not acronyms.
+      if (i > 0 && SMALL_WORDS.has(w.toLowerCase())) return w.toLowerCase();
+      if (w.length <= 4 && w === w.toUpperCase() && !PLAIN_WORDS.has(w)) return w;
+      return w[0].toUpperCase() + w.slice(1).toLowerCase();
+    });
   return words.join(' ') || name;
 }
 
@@ -124,7 +142,7 @@ async function scanFolders() {
     const dir = path.join(DATA_DIR, entry.name);
     const datasets = [];
     for (const item of await fsp.readdir(dir, { withFileTypes: true })) {
-      if (SKIP_PATTERN.test(item.name) || !keep(item)) continue;
+      if (SKIP_PATTERN.test(item.name) || !keep(item, year)) continue;
       if (item.isDirectory()) {
         const files = (await walk(path.join(dir, item.name))).filter((f) => /\.xlsx?$/i.test(f) && !SKIP_PATTERN.test(f));
         if (!files.length) continue;
