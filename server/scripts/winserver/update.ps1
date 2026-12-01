@@ -39,11 +39,11 @@ param(
   [string]$Repo = "fons-sabalbosajr/embr3-ucds",
   [string]$CheckName = "check",
   # Deploy even if CI has not passed, or retry a release that was rolled back.
-  [switch]$Force
+  [switch]$Force,
+  [string]$LogDir = "C:\ucds\logs"
 )
 
 $ErrorActionPreference = "Stop"
-$LogDir = "C:\ucds\logs"
 $Log = Join-Path $LogDir "update.log"
 $StateFile = Join-Path $LogDir "update.state.json"
 $LockFile = Join-Path $LogDir "update.lock"
@@ -70,8 +70,12 @@ function Invoke-Native([string]$exe, [string[]]$arguments, [string]$dir = $AppRo
 # The checkout is owned by the administrator who cloned it; this runs as
 # SYSTEM, which git refuses as "dubious ownership" without safe.directory.
 $SafeDir = $AppRoot -replace '\\', '/'
-function Git([string[]]$arguments) {
-  $r = Invoke-Native "git" (@("-c", "safe.directory=$SafeDir") + $arguments)
+# git.exe by its path. PowerShell runs a function before a program of the same
+# name, case-insensitively: when this helper was called "Git", `& "git"` inside
+# it called itself until "call depth overflow" (1 Dec 2026, every run failed).
+$GitExe = (Get-Command git -CommandType Application -ErrorAction Stop | Select-Object -First 1).Source
+function Invoke-Git([string[]]$arguments) {
+  $r = Invoke-Native $GitExe (@("-c", "safe.directory=$SafeDir") + $arguments)
   if ($r.Code -ne 0) { throw "git $($arguments -join ' ') failed: $($r.Out)" }
   return $r.Out.Trim()
 }
@@ -126,20 +130,20 @@ try {
   $state = Get-State
 
   # A hand edit on the server must not be overwritten, or silently kept.
-  $dirty = Git @("status", "--porcelain", "--untracked-files=no")
+  $dirty = Invoke-Git @("status", "--porcelain", "--untracked-files=no")
   if ($dirty) { Write-Once $state "dirty" "NOT UPDATING: tracked files are changed on this server:`n$dirty"; exit 1 }
 
-  Git @("fetch", "--quiet", "--force", "--tags", "origin", $Branch) | Out-Null
+  Invoke-Git @("fetch", "--quiet", "--force", "--tags", "origin", $Branch) | Out-Null
   # The newest release: the highest v* tag that is on main.
-  $tag = ((Git @("tag", "--list", "v*", "--sort=-v:refname", "--merged", "origin/$Branch")) -split "`n" | Select-Object -First 1)
+  $tag = ((Invoke-Git @("tag", "--list", "v*", "--sort=-v:refname", "--merged", "origin/$Branch")) -split "`n" | Select-Object -First 1)
   if (-not $tag) { Write-Once $state "no-tag" "No release tag (v*) on $Branch yet; nothing to deploy."; exit 0 }
   $tag = $tag.Trim()
-  $old = Git @("rev-parse", "HEAD")
-  $new = Git @("rev-parse", "$tag^{commit}")
+  $old = Invoke-Git @("rev-parse", "HEAD")
+  $new = Invoke-Git @("rev-parse", "$tag^{commit}")
   if ($old -eq $new) { exit 0 }
   $short = "$tag ($($new.Substring(0, 7)))"
 
-  function Test-Ancestor($a, $b) { (Invoke-Native "git" @("-c", "safe.directory=$SafeDir", "merge-base", "--is-ancestor", $a, $b)).Code -eq 0 }
+  function Test-Ancestor($a, $b) { (Invoke-Native $GitExe @("-c", "safe.directory=$SafeDir", "merge-base", "--is-ancestor", $a, $b)).Code -eq 0 }
   # Already past it (a manual git pull): nothing to do, nothing to undo.
   if (Test-Ancestor $new $old) { exit 0 }
   if (-not (Test-Ancestor $old $new)) { Write-Once $state "diverged-$new" "NOT UPDATING: $Branch on this server has commits GitHub does not; it cannot fast-forward to $short."; exit 1 }
@@ -155,7 +159,7 @@ try {
     if ($run.conclusion -ne "success") { Write-Once $state "ci-$new" "NOT UPDATING to ${short}: CI $CheckName is '$($run.conclusion)'. $($run.html_url)"; exit 0 }
   }
 
-  $changed = @((Git @("diff", "--name-only", $old, $new)) -split "`n" | Where-Object { $_ })
+  $changed = @((Invoke-Git @("diff", "--name-only", $old, $new)) -split "`n" | Where-Object { $_ })
   $serverChanged = [bool]($changed | Where-Object { $_ -like "server/*" })
   $serverLock = $changed -contains "server/package-lock.json"
   $webChanged = [bool]($changed | Where-Object { $_ -like "front-end/*" -or $_ -like "scripts/*" })
@@ -168,7 +172,7 @@ try {
 
   try {
     if ($serverLock) { Stop-Service "UCDS API" -Force }
-    Git @("merge", "--ff-only", "--quiet", $new) | Out-Null
+    Invoke-Git @("merge", "--ff-only", "--quiet", $new) | Out-Null
     if ($serverLock) { Npm @("ci", "--no-audit", "--no-fund") "$AppRoot\server"; Write-Log "   server packages installed" }
     if ($serverChanged) {
       Npm @("run", "sql:migrate") "$AppRoot\server"
@@ -182,7 +186,7 @@ try {
     Write-Log "   rolling back to $($old.Substring(0, 7))"
     try {
       if ($serverLock) { Stop-Service "UCDS API" -Force }
-      Git @("reset", "--keep", $old) | Out-Null
+      Invoke-Git @("reset", "--keep", $old) | Out-Null
       if ($serverLock) { Npm @("ci", "--no-audit", "--no-fund") "$AppRoot\server" }
       if ($serverLock) { Start-Service "UCDS API"; $back = Wait-Healthy } else { $back = Restart-Api }
       if ($back) { Write-Log "   rolled back; UCDS API healthy on $($old.Substring(0, 7))" }
