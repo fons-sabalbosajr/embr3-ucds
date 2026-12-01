@@ -142,12 +142,34 @@ const TEMPLATE = [
   },
 ];
 
-/** The template's columns in order: { key, header, band, group }. */
-const templateColumns = ({ genset = true } = {}) =>
-  TEMPLATE.flatMap(({ band, groups }) =>
+/**
+ * The template's columns in order: { key, header, band, group }.
+ *
+ * TEMPLATE is 2027's. A year before it (2026, its register since 1 Dec 2026)
+ * writes the same template a year earlier, as its workbooks do: its own IIS
+ * number leads "<year> ACCOMPLISHMENT" / "<year> MONITORING PLAN", the IIS
+ * numbers of the years before it are the monitoring reference, and there is
+ * no latest status column. The front-end's templateFor() does the same.
+ */
+const templateColumns = ({ genset = true, year = 2027 } = {}) => {
+  const y = Number(year) && Number(year) < 2027 ? Number(year) : 2027;
+  const later = (key) => {
+    const m = /^iis_no_(\d{4})$/.exec(key);
+    return y < 2027 && m && Number(m[1]) >= y;
+  };
+  const relabel = (s) => (y < 2027 ? s.replace(/^2027 /, `${y} `) : s);
+  return TEMPLATE.flatMap(({ band, groups }) =>
     groups.flatMap(({ group, columns }) =>
-      columns.filter(([key]) => genset || key !== 'standby_genset').map(([key, header]) => ({ key, header, band, group }))
+      columns
+        .filter(([key]) => genset || key !== 'standby_genset')
+        .flatMap(([key, header]) => {
+          if (y < 2027 && key === 'iis_no_2027') return [[`iis_no_${y}`, `${y}_Monitoring\nIIS_No.`]];
+          if (later(key) || (y < 2027 && key === 'latest_status')) return [];
+          return [[key, header]];
+        })
+        .map(([key, header]) => ({ key, header, band: relabel(band), group: relabel(group) }))
     )
   );
+};
 
 module.exports = { templateColumns };

@@ -184,32 +184,47 @@ async function walk(dir) {
 }
 
 /**
- * The registry for the sidebar: for each year the caller may enter, the
- * datasets in its folder and whether each has been imported. Names only —
- * no paths.
+ * The registry for the sidebar: for each year the caller may enter, its
+ * datasets and whether each has been imported. Names only — no paths.
+ *
+ * An imported dataset lives in the database, not the folder: it is listed
+ * whether or not its spreadsheet is still there (1 Dec 2026: the 2026 and
+ * 2027 workbooks were imported to be kept in MongoDB, the files no longer
+ * needed). A spreadsheet in the folder that is not imported yet is listed
+ * too, for the Developer to import.
  */
 async function registryFor(years) {
   const scan = await scanFolders();
   const reg = await registry();
-  const imported = await reg.find({ year: { $in: years } }, { projection: { year: 1, key: 1, rowCount: 1, importedAt: 1, sheets: 1 } }).toArray();
+  const imported = await reg
+    .find({ year: { $in: years } }, { projection: { year: 1, key: 1, label: 1, rowCount: 1, importedAt: 1, sheets: 1, files: 1 } })
+    .toArray();
   const byKey = new Map(imported.map((r) => [`${r.year}:${r.key}`, r]));
+  const entry = (year, key, label, kind, fileCount) => {
+    const r = byKey.get(`${year}:${key}`);
+    return {
+      key,
+      label,
+      kind,
+      fileCount,
+      imported: Boolean(r),
+      rowCount: r?.rowCount || 0,
+      importedAt: r?.importedAt || null,
+      sheets: (r?.sheets || []).map((s) => ({ name: s.name, rows: s.rows, columns: s.columns })),
+    };
+  };
 
-  return years.map((year) => ({
-    year,
-    datasets: (scan[year]?.datasets || []).map((d) => {
-      const r = byKey.get(`${year}:${d.key}`);
-      return {
-        key: d.key,
-        label: d.label,
-        kind: d.kind,
-        fileCount: d.files.length,
-        imported: Boolean(r),
-        rowCount: r?.rowCount || 0,
-        importedAt: r?.importedAt || null,
-        sheets: (r?.sheets || []).map((s) => ({ name: s.name, rows: s.rows, columns: s.columns })),
-      };
-    }),
-  }));
+  return years.map((year) => {
+    const inFolder = scan[year]?.datasets || [];
+    const listed = inFolder.map((d) => entry(year, d.key, d.label, d.kind, d.files.length));
+    const seen = new Set(inFolder.map((d) => d.key));
+    for (const r of imported.filter((x) => x.year === year && !seen.has(x.key))) {
+      listed.push(entry(year, r.key, r.label || labelFor(r.key, year), 'table', (r.files || []).length));
+    }
+    // Monitoring plan first, then alphabetical, as scanFolders orders them.
+    listed.sort((a, b) => (a.kind === b.kind ? a.label.localeCompare(b.label) : a.kind === 'monitoring-plan' ? -1 : 1));
+    return { year, datasets: listed };
+  });
 }
 
 async function describe(year, key) {
@@ -225,14 +240,106 @@ const cellToValue = (v) => {
   return typeof v === 'string' ? v.trim() : v;
 };
 
+// Sheets that hold no records of their own: the dropdowns' sources (sections,
+// holidays, addresses, PSIC codes…), the template's instructions, and the
+// tallies worked out from the records (SUMMARY, COUNT, IPCR, accomplishment).
+const NOT_RECORDS = /^(industry_classification|unit ?sections|holidays(_suspensions)?|address( data)?|psic_code|project ?type|protected[_ ]areas?|zip code|data validation|instructions.*|notes|summary.*|count|ipcr.*|accomplishment.*|summary of .*)$/i;
+
+/**
+ * The sheets a workbook shows: not the hidden ones (the Planning Unit hides its
+ * working copies and lookups — 1 Dec 2026, the CNC validation's hidden sheet
+ * was an older copy of 33,586 rows), nor the ones that hold no records.
+ */
+function sheetsToImport(wb) {
+  const hidden = new Set((wb.Workbook?.Sheets || []).filter((s) => s.Hidden).map((s) => s.name));
+  return wb.SheetNames.filter((name) => !hidden.has(name) && !NOT_RECORDS.test(name.trim()));
+}
+
+const filled = (c) => c != null && String(c).trim() !== '';
+// A heading is words: a row of numbers or dates is data, not a header.
+const isHeading = (c) => typeof c === 'string' && c.trim() !== '' && c.trim().length <= 150 && !/^[\d.,\s/-]+$/.test(c.trim());
+// The template's notes to whoever fills it in, not part of the column's name.
+const TEMPLATE_HINT = /\s*\((formula in place|drop ?down|input data|input)\)/gi;
+
+/** "NO. (Formula in Place)" -> "NO"; "Lat." -> "Lat": a name MongoDB and the editor keep. */
+function columnName(raw) {
+  return String(raw ?? '')
+    .replace(TEMPLATE_HINT, '')
+    .replace(/\s+/g, ' ')
+    .replace(/\./g, '')
+    .replace(/^\$+/, '')
+    .trim()
+    .slice(0, 120);
+}
+
+/**
+ * A sheet's columns and its rows of records.
+ *
+ * The header is the row, among the first twenty, with the most headings: the
+ * workbooks put a title above it, or a band ("GENERAL INFORMATION",
+ * "APPLICABLE LAWS") over the column names. A heading the band row holds
+ * and the header row does not (a cell merged down over both, like "No.") is
+ * taken from the band. Rows with nothing but a running number (a template's
+ * prepared, unfilled lines) are not records.
+ */
+function readSheet(XLSX, ws) {
+  if (!ws || !ws['!ref']) return { columns: [], body: [] };
+  // Blank rows kept, so a grid index is a sheet row (less where the sheet's
+  // range starts), as the merges count them.
+  const grid = XLSX.utils.sheet_to_json(ws, { header: 1, defval: null, raw: true, blankrows: true });
+  const origin = XLSX.utils.decode_range(ws['!ref']).s;
+  let headerAt = -1;
+  let best = 1;
+  grid.slice(0, 20).forEach((r, i) => {
+    const score = r.filter(isHeading).length;
+    if (score > best) {
+      best = score;
+      headerAt = i;
+    }
+  });
+  if (headerAt < 0) return { columns: [], body: [] };
+
+  const above = headerAt > 0 ? grid[headerAt - 1] : [];
+  const merges = (ws['!merges'] || []).map((m) => ({
+    s: { r: m.s.r - origin.r, c: m.s.c - origin.c },
+    e: { r: m.e.r - origin.r, c: m.e.c - origin.c },
+  }));
+  const width = Math.max(0, ...grid.slice(headerAt, headerAt + 200).map((r) => r.length));
+  const headings = Array.from({ length: width }, (_, i) => {
+    if (filled(grid[headerAt][i])) return grid[headerAt][i];
+    // Merged down from the band row over this one.
+    const m = merges.find((x) => x.s.c <= i && i <= x.e.c && x.s.r < headerAt && headerAt <= x.e.r);
+    if (m) return grid[m.s.r]?.[m.s.c];
+    return isHeading(above?.[i]) ? above[i] : null;
+  });
+
+  const body = grid.slice(headerAt + 1);
+  const seen = new Map();
+  // A column with no header and nothing under it is spreadsheet padding
+  // ("Column 20" and friends): it is not imported at all. A headed column is
+  // kept even when empty, because someone named it for a reason.
+  const columns = headings.map((h, i) => {
+    const name = columnName(h);
+    if (!name && !body.some((r) => filled(r[i]))) return null;
+    const base = name || `Column ${i + 1}`;
+    const count = (seen.get(base) || 0) + 1;
+    seen.set(base, count);
+    return count > 1 ? `${base} (${count})` : base;
+  });
+
+  // The running-number column ("No.", "#"), which a template fills in ahead.
+  const numbering = new Set(columns.map((c, i) => (c && /^(no|#|count|item)$/i.test(c) ? i : -1)).filter((i) => i >= 0));
+  const records = body.filter((r) => r.some((c, i) => filled(c) && columns[i] && !numbering.has(i)));
+  return { columns, body: records };
+}
+
 /**
  * Import one dataset's spreadsheet(s) for a year, replacing what was there.
  *
- * Each sheet becomes rows tagged with the sheet name; the header row is the
- * first row with at least two non-empty cells. Columns are kept exactly as
- * headed — the screen shows the Bureau's own column names — with duplicates
- * suffixed so nothing is silently overwritten. A search field of the row's
- * text is stored alongside so the text index can find it.
+ * Each sheet the workbook shows becomes rows tagged with the sheet name (see
+ * sheetsToImport and readSheet). Columns are kept as headed — the screen shows
+ * the Bureau's own column names — with duplicates suffixed so nothing is
+ * silently overwritten. A search field of the row's text is stored alongside.
  */
 async function importDataset(year, key, actor) {
   const scan = await scanFolders();
@@ -252,34 +359,13 @@ async function importDataset(year, key, actor) {
   for (const rel of dataset.files) {
     const wb = XLSX.readFile(path.join(dir, rel), { cellDates: true });
     const prefix = dataset.files.length > 1 ? `${path.basename(rel, path.extname(rel))} / ` : '';
-    for (const sheetName of wb.SheetNames) {
-      const ws = wb.Sheets[sheetName];
-      const grid = XLSX.utils.sheet_to_json(ws, { header: 1, defval: null, raw: true });
-      const headerAt = grid.findIndex((r) => r.filter((c) => c != null && String(c).trim() !== '').length >= 2);
-      if (headerAt < 0) continue;
-
-      const body = grid.slice(headerAt + 1);
-      const seen = new Map();
-      // A column with no header and nothing under it is spreadsheet padding
-      // ("Column 20" and friends): it is not imported at all. A headed column
-      // is kept even when empty, because someone named it for a reason.
-      const keep = grid[headerAt].map((h, i) => {
-        const headed = String(h ?? '').trim() !== '';
-        return headed || body.some((r) => r[i] != null && String(r[i]).trim() !== '');
-      });
-      const columns = grid[headerAt].map((h, i) => {
-        if (!keep[i]) return null;
-        // Spreadsheet headers wrap; the column name should not.
-        let name = String(h ?? '').replace(/\s+/g, ' ').trim() || `Column ${i + 1}`;
-        const count = (seen.get(name) || 0) + 1;
-        seen.set(name, count);
-        return count > 1 ? `${name} (${count})` : name;
-      });
+    for (const sheetName of sheetsToImport(wb)) {
+      const { columns, body } = readSheet(XLSX, wb.Sheets[sheetName]);
+      if (!columns.length) continue;
 
       const label = `${prefix}${sheetName}`;
       let n = 0;
       for (const r of body) {
-        if (!r.some((c) => c != null && String(c).trim() !== '')) continue;
         const data = {};
         columns.forEach((c, i) => {
           if (c) data[c] = cellToValue(r[i]);
@@ -494,4 +580,7 @@ module.exports = {
   exportCsv,
   keyFor,
   labelFor,
+  readSheet,
+  sheetsToImport,
+  columnName,
 };

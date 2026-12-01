@@ -132,7 +132,9 @@ function bandRow(values, r) {
  * permit) goes on a second sheet by serial, not lost from the export.
  */
 async function templateWorkbook(docs, province) {
-  const columns = templateColumns({ genset: !isHealthcare(province) });
+  // The template as the register's year writes it (2026's a year earlier than 2027's).
+  const year = docs.find((d) => d.year)?.year;
+  const columns = templateColumns({ genset: !isHealthcare(province), year });
   const index = await ermsIndex();
   const all = [...columns, { band: 'ERMS', group: 'ERMS', header: 'In ERMS' }, { band: 'ERMS', group: 'ERMS', header: 'ERMS FSN' }];
   const band = bandRow(all.map((c) => c.band), 0);
@@ -152,7 +154,7 @@ async function templateWorkbook(docs, province) {
   const wb = XLSX.utils.book_new();
   XLSX.utils.book_append_sheet(wb, ws, (province ? `${province} Monitoring Plan` : 'Monitoring Plan').slice(0, 31));
 
-  const inTemplate = new Set([...templateColumns().map((c) => c.key), 'barangay']);
+  const inTemplate = new Set([...templateColumns({ year }).map((c) => c.key), 'barangay']);
   const isOther = (k) => !inTemplate.has(k) && !BOOKKEEPING.has(k);
   const others = docs.map((d) => [d, Object.keys(d).filter((k) => isOther(k) && filled(d[k]))]).filter(([, k]) => k.length);
   if (others.length) {

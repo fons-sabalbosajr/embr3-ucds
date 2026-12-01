@@ -1,0 +1,88 @@
+/* A year's spreadsheet (DatasetPage.jsx), in the Monitoring Plan's look:
+   province.css, provincemodal.css and ucds-modern.css give the page, the
+   toolbar card, the table and the record window; this adds only what a
+   spreadsheet of any shape needs — sheet tabs, a sideways-scrolling table,
+   cells kept to three lines, and a record window that scrolls. */
+
+/* The workbook's sheets, as its tabs, over the toolbar's row. */
+.dataset-page .ds-sheet-tabs {
+  margin: -4px 0 4px;
+}
+.dataset-page .ds-sheet-tabs > .ant-tabs-nav {
+  margin-bottom: 6px;
+}
+.dataset-page .ds-sheet-count {
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  padding: 0 6px;
+  border-radius: 8px;
+  background: rgba(140, 140, 140, 0.15);
+  margin-left: 4px;
+}
+
+/* Count on the left; search, paging and page size on the right. */
+.dataset-page .ds-toolbar-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.dataset-page .ds-toolbar-controls {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.dataset-page .ds-search {
+  width: 260px;
+}
+.dataset-page .ds-of {
+  font-weight: 400;
+  opacity: 0.7;
+}
+
+/* The table scrolls sideways (a sheet has up to 56 columns); the row number
+   stays put on the left. Every cell reads at most three lines; the whole
+   value is in its tooltip and in the record window. */
+.dataset-table .ds-cell {
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.dataset-table .ant-table-tbody > tr {
+  cursor: default;
+}
+.dataset-table td.ds-n,
+.dataset-table th.ds-n {
+  text-align: center !important;
+}
+.dataset-table .ds-n-value {
+  font-family: monospace;
+  opacity: 0.7;
+}
+
+/* The record window: its title's row number, and its details scrolling
+   between the tab bar and the footer (a sheet's rows are long). */
+.ds-record-serial {
+  font-family: monospace;
+  opacity: 0.75;
+  margin-right: 8px;
+}
+.ucds-record.ds-record > .ucds-record-tabs > .ant-tabs-content-holder {
+  overflow-y: auto !important;
+  padding-right: 6px;
+}
+.ds-record .ds-record-details .ant-descriptions-item-label {
+  width: 22%;
+  font-weight: 600;
+}
+.ds-record .ds-record-details .ant-descriptions-item-content {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.ds-record .ds-record-form .ant-form-item {
+  margin-bottom: 10px;
+}

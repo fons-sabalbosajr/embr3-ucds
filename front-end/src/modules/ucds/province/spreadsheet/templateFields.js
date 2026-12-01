@@ -100,3 +100,40 @@ export const TEMPLATE_WORKING_SET = [
   "sort_key", "name", "title", "industry_class", "city", "iis_no_2026", "latest_status", "iis_no_2027", "section_incharged", "handler", "monitoring_sched", "date_monitored",
   "title_status", "recommendations", "ecc_cnc", "pto_code", "pto_expiration", "wwdp_code", "wwdp_expiration", "haz_id", "pco_no", "pco_validity",
 ];
+
+// ---------------------------------------------------------------------------
+// The template as a year writes it. The constants above are 2027's. 2026's
+// workbooks (its register since 1 Dec 2026) are the same template a year
+// earlier: the 2024 and 2025 IIS numbers under the monitoring reference, the
+// year's own 2026 IIS number leading "2026 accomplishment", and no latest
+// status column. Kept per year, so a screen gets the same arrays each render.
+// ---------------------------------------------------------------------------
+
+const byYear = new Map();
+
+/** { fields, groups, workingSet } of a year's template; the healthcare list without gensets. */
+export function templateFor(year, healthcare = false) {
+  const y = Number(year) >= 2027 || !Number(year) ? 2027 : Number(year);
+  const id = `${y}:${healthcare}`;
+  if (byYear.has(id)) return byYear.get(id);
+  const base = healthcare ? TEMPLATE_HEALTHCARE_FIELDS : TEMPLATE_FIELDS;
+  let result = { fields: base, groups: TEMPLATE_GROUPS, workingSet: TEMPLATE_WORKING_SET };
+  if (y < 2027) {
+    const later = (key) => {
+      const m = /^iis_no_(\d{4})$/.exec(key);
+      return m && Number(m[1]) >= y;
+    };
+    const fields = [];
+    for (const f of base) {
+      if (f.key === "iis_no_2027") fields.push(accomplishment(`iis_no_${y}`, `${y} monitoring IIS no.`, 150, mono));
+      else if (!later(f.key) && f.key !== "latest_status") fields.push(f);
+    }
+    result = {
+      fields,
+      groups: TEMPLATE_GROUPS.map((g) => (g.key === "accomplishment" ? { ...g, label: `${y} accomplishment` } : g)),
+      workingSet: TEMPLATE_WORKING_SET.filter((k) => k !== "latest_status" && (!later(k) || k === `iis_no_${y}`)).filter((k, i, all) => all.indexOf(k) === i),
+    };
+  }
+  byYear.set(id, result);
+  return result;
+}
