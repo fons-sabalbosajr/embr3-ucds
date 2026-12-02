@@ -1,0 +1,125 @@
+/* Online users (shared/components/OnlineUsersCard.jsx): a card that fills
+   the height it is given and scrolls its list inside. */
+
+.online-users-card {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+}
+.online-users-card > .ant-card-body {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.online-users-list {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  margin: 6px -12px -12px;
+  padding: 2px 12px 8px;
+}
+
+.online-person {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 8px 6px;
+  border-radius: 8px;
+}
+.online-person + .online-person {
+  border-top: 1px solid var(--ant-color-border-secondary, rgba(5, 5, 5, 0.06));
+}
+.online-person:hover {
+  background: var(--ant-color-fill-quaternary, rgba(0, 0, 0, 0.02));
+}
+.online-person.is-away .online-person-name {
+  opacity: 0.85;
+}
+.online-person-text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  flex: 1;
+  line-height: 1.35;
+}
+.online-person-name {
+  max-width: 100%;
+  font-size: 13px;
+}
+.online-person-tags {
+  max-width: 100%;
+  overflow: hidden;
+  margin: 2px 0;
+}
+.online-person-tags .ant-tag {
+  margin-inline-end: 0;
+  font-size: 11px;
+  line-height: 18px;
+  padding-inline: 6px;
+}
+.online-person-division {
+  font-size: 11px;
+  max-width: 120px;
+}
+.online-person-when {
+  font-size: 11px;
+}
+.online-person-when.is-active {
+  color: #31a24c;
+  font-weight: 600;
+}
+.online-users-heading {
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: var(--ant-color-text-tertiary, rgba(0, 0, 0, 0.45));
+  padding: 8px 6px 2px;
+}
+.online-users-heading:first-child {
+  padding-top: 2px;
+}
+
+/* A soft pulse beside the title while someone is on. */
+.online-pulse {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #52c41a;
+  box-shadow: 0 0 0 0 rgba(82, 196, 26, 0.5);
+  animation: online-pulse 2s infinite;
+  display: inline-block;
+}
+.online-pulse.is-idle {
+  background: #bfbfbf;
+  animation: none;
+}
+@keyframes online-pulse {
+  0% { box-shadow: 0 0 0 0 rgba(82, 196, 26, 0.45); }
+  70% { box-shadow: 0 0 0 6px rgba(82, 196, 26, 0); }
+  100% { box-shadow: 0 0 0 0 rgba(82, 196, 26, 0); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .online-pulse { animation: none; }
+}
+
+/* The dashboard's slot: two rows of cards tall on a wide screen (the card
+   is laid over the slot, so its list never stretches the row); a bounded
+   card of its own below that. */
+.dashboard-online-slot {
+  position: relative;
+  height: 100%;
+  min-height: 420px;
+}
+@media (min-width: 1200px) {
+  .dashboard-online-slot > .online-users-card {
+    position: absolute;
+    inset: 0;
+  }
+}
+@media (max-width: 1199px) {
+  .dashboard-online-slot { min-height: 0; }
+  .dashboard-online-slot > .online-users-card { height: auto; max-height: 520px; }
+}

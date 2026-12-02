@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from "react";
-import { Avatar } from "antd";
 import DefaultAvatar from "./DefaultAvatar";
+import UserAvatar from "../shared/components/UserAvatar";
 import { API_BASE_URL } from "../config/api";
 
 const AvatarWithName = ({ userHandle, size = "30px" }) => {
@@ -57,13 +57,10 @@ const AvatarWithName = ({ userHandle, size = "30px" }) => {
         );
     }
 
+    // The photo — or, when its file will not load, the initials (shared UserAvatar).
     return (
         <div style={{ display: "flex", alignItems: "center" }}>
-            <Avatar
-                src={`${API_BASE_URL}${avatar}`}
-                alt="Profile Picture"
-                style={{ width: size, height: size, flex: "none" }}
-            />
+            <UserAvatar name={name || userHandle} src={avatar} size={parseInt(size, 10) || 30} />
         </div>
     );
 };

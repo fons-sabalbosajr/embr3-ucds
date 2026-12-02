@@ -342,16 +342,33 @@ const RecordFormModal = ({ open, record, writableProvinces, onClose, unitSwitch 
   // A permit number or file name already filed, shown as it is typed. The
   // API refuses the save when the unit chose to block; otherwise the clerk
   // is told and may go ahead.
+  // Since 2 Dec 2026 every project already on file is looked for, whatever
+  // the unit's warning settings: the Ref No in any spelling and province,
+  // and the same proponent with the same project title. The settings decide
+  // only whether a save is refused.
+  const proponentName = Form.useWatch("proponentName", form);
   const [permitDebounced, setPermitDebounced] = useState("");
+  const [projectDebounced, setProjectDebounced] = useState({ proponentName: "", projectTitle: "" });
   useEffect(() => {
     const t = setTimeout(() => setPermitDebounced(permitNumber.trim()), 400);
     return () => clearTimeout(t);
   }, [permitNumber]);
-  const wantsDuplicateCheck = Boolean(rules && (rules.duplicates.warnOnPermitNumber || rules.duplicates.blockOnPermitNumber || rules.duplicates.warnOnFileName));
+  useEffect(() => {
+    const t = setTimeout(() => setProjectDebounced({ proponentName: String(proponentName || "").trim(), projectTitle: String(projectTitle || "").trim() }), 600);
+    return () => clearTimeout(t);
+  }, [proponentName, projectTitle]);
+  const checksProject = Boolean(projectDebounced.proponentName && projectDebounced.projectTitle.length >= 6);
   const { data: dupes } = useQuery({
-    queryKey: ["erms", "duplicates", permitDebounced, scan?.name || null, record?.serialNo || null],
-    queryFn: () => checkDuplicates({ permitNumber: permitDebounced || undefined, fileName: scan?.name || undefined, exclude: record?.serialNo || undefined }),
-    enabled: open && wantsDuplicateCheck && Boolean(permitDebounced || scan?.name),
+    queryKey: ["erms", "duplicates", permitDebounced, scan?.name || null, record?.serialNo || null, checksProject ? projectDebounced : null],
+    queryFn: () =>
+      checkDuplicates({
+        permitNumber: permitDebounced || undefined,
+        fileName: scan?.name || undefined,
+        exclude: record?.serialNo || undefined,
+        proponentName: checksProject ? projectDebounced.proponentName : undefined,
+        projectTitle: checksProject ? projectDebounced.projectTitle : undefined,
+      }),
+    enabled: open && Boolean(rules) && Boolean(permitDebounced || scan?.name || checksProject),
     staleTime: 30 * 1000,
   });
   const { data: lookups } = useQuery({
@@ -541,15 +558,29 @@ const RecordFormModal = ({ open, record, writableProvinces, onClose, unitSwitch 
                 type={dupes.blocks ? "error" : "warning"}
                 showIcon
                 style={{ marginBottom: 8 }}
-                message={dupes.blocks ? "Already filed — the unit refuses a second record with this permit number" : "Already filed"}
+                message={
+                  dupes.blocks
+                    ? "Already filed — the unit refuses a second record with this permit number"
+                    : dupes.duplicates.some((d) => d.match === "same")
+                      ? "Already filed"
+                      : "Possibly already filed"
+                }
                 description={
                   <Space direction="vertical" size={2}>
-                    {dupes.duplicates.map((d) => (
-                      <Typography.Text key={d.serialNo} style={{ fontSize: 12 }}>
-                        <Typography.Text style={{ fontFamily: "monospace" }}>{d.serialNo}</Typography.Text> · {d.permit?.label || d.permit?.type} {d.permit?.number || ""} · {d.proponentName || "—"}
-                        {d.document?.fileName === scan?.name ? " · same file name" : ""}
-                      </Typography.Text>
-                    ))}
+                    {dupes.duplicates.map((d) => {
+                      // Why it was found: the Ref No (as typed, or another spelling of it), the file, the project.
+                      const why = (d.reasons || [])
+                        .map((r) => (r === "permit" ? (d.match === "same" ? "same Ref No" : "Ref No with the same digits") : r === "file" ? "same file name" : "same proponent and project"))
+                        .join(", ");
+                      return (
+                        <Typography.Text key={d.serialNo} style={{ fontSize: 12 }}>
+                          <Typography.Text style={{ fontFamily: "monospace" }}>{d.serialNo}</Typography.Text> · {d.permit?.label || d.permit?.type} {d.permit?.number || ""} · {d.proponentName || "—"}
+                          {d.location?.provinceLabel ? ` · ${d.location.provinceLabel}` : ""}
+                          {why ? <Typography.Text type="secondary" style={{ fontSize: 12 }}> — {why}</Typography.Text> : null}
+                          {d.outOfScope ? <Tag style={{ marginInlineStart: 6 }}>outside your provinces</Tag> : null}
+                        </Typography.Text>
+                      );
+                    })}
                     {!dupes.blocks && <Typography.Text type="secondary" style={{ fontSize: 12 }}>An amendment or attachment may belong on the existing record. You may still save this one.</Typography.Text>}
                   </Space>
                 }

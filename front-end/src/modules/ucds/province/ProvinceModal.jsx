@@ -8,6 +8,7 @@ import PropTypes from "prop-types";
 import GenInfo from "./tabpanes/GeneralInfo/GenInfo";
 import FocalPerson from "./tabpanes/FocalPerson/FocalPerson";
 import Permit from "./tabpanes/PermitsInfo/Permits";
+import VeraPermitCheck from "./tabpanes/PermitsInfo/VeraPermitCheck";
 import ProvTransactionLog from "./tabpanes/TransactionLog/ProvTransaction";
 import { getItem, setItem } from "../../../shared/secureStorage";
 import ICIR from "./reports/icir/ICIR";
@@ -37,6 +38,8 @@ const ProvinceModal = ({
   handleReload,
   currentUser,
   theme,
+  initialTab = null,
+  startEditing = false,
 }) => {
   const [isEditing, setIsEditing] = useState(false);
   const [editedRecord, setEditedRecord] = useState(null);
@@ -60,6 +63,10 @@ const ProvinceModal = ({
           // setEditedRecord(null);
         }
       };
+      // Opened by its serial alone — from the bell, from VERA's check — the
+      // record is read in full (this was defined and never called, so those
+      // opened a near-empty record). A full record from the table is used as given.
+      if (Object.keys(record).filter((k) => record[k] != null && record[k] !== "").length <= 3) loadRecordData();
     } else if (record) {
       // Handle cases where record might exist but sort_key is missing
       console.warn("Record is missing sort_key:", record);
@@ -340,9 +347,19 @@ const getProvincePermissionKey = (provinceNameFromRecord) => {
     else if (Array.isArray(updated) && updated[0]) setEditedRecord(updated[0]);
   };
 
-  const provinceKey = getProvincePermissionKey(record?.province);
+  // The province from the record as loaded: one opened by its serial alone has none of its own.
+  const provinceKey = getProvincePermissionKey(editedRecord?.province || record?.province);
   const canShowEditButton =
     currentUser?.provinceStringPermissions?.[provinceKey] === "readWrite";
+
+  // Opened to fix something (VERA's check): on the tab that holds it, editing
+  // at once where the account may edit this province.
+  useEffect(() => {
+    if (initialTab) setActiveTab(String(initialTab));
+  }, [initialTab, record]);
+  useEffect(() => {
+    if (startEditing && canShowEditButton && editedRecord?.sort_key) setIsEditing(true);
+  }, [startEditing, canShowEditButton, editedRecord?.sort_key]);
 
   return (
     <div className="ucds-record">
@@ -480,6 +497,8 @@ const getProvincePermissionKey = (provinceNameFromRecord) => {
                 {isEditing ? "Editing — save to keep the changes." : canShowEditButton ? "Viewing. Edit to change the record." : "Viewing (read only)."}
               </span>
               <Space size={8} wrap>
+                {/* VERA's permit check, beside the report, on the Clearances and Permits tab. */}
+                {activeTab === "3" && <VeraPermitCheck record={editedRecord} />}
                 <Button icon={<FileTextOutlined />} onClick={handleopenModal} loading={loadingPDF}>
                   Generate report
                 </Button>
@@ -548,6 +567,8 @@ ProvinceModal.propTypes = {
   setShouldRefreshTable: PropTypes.func,
   handleReload: PropTypes.func.isRequired,
   theme: PropTypes.string.isRequired,
+  initialTab: PropTypes.string,
+  startEditing: PropTypes.bool,
 };
 
 export default ProvinceModal;

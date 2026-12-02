@@ -5,6 +5,7 @@ import { useQuery } from "@tanstack/react-query";
 import dayjs from "dayjs";
 import { VeraFlame } from "../../../../vera/VeraMark";
 import { analyzePermits, openVera } from "../../../../vera/veraService";
+import { useTheme } from "../../../../../theme/ThemeProvider";
 
 const { Text, Paragraph } = Typography;
 
@@ -72,6 +73,7 @@ function LawTag({ refKey, law }) {
 
 const VeraPermitCheck = ({ record }) => {
   const { token } = theme.useToken();
+  const { isDark } = useTheme();
   // Edits settle for half a second before the record is checked again.
   const [snapshot, setSnapshot] = useState(() => plain(record));
   useEffect(() => {
@@ -188,24 +190,24 @@ const VeraPermitCheck = ({ record }) => {
     </div>
   );
 
+  // In the record's footer beside Generate report (2 Dec 2026), in the
+  // theme's own colours — its primary's tint in light mode, its primary's
+  // dark shade in dark mode — with the flame drawn for that background.
   const count = findings.length;
   return (
-    <div className="rf-vera-float">
-      <Popover content={card} trigger="click" placement="topRight" arrow={false} overlayClassName="rf-vera-popover">
-        <span className="rf-vera-button">
-          <Badge count={count} size="small" color={summary.high ? token.colorError : token.colorWarning} offset={[-4, 4]}>
-            <Button
-              shape="circle"
-              size="large"
-              // Drawn for the dark button: with the app's light theme the flame was drawn for white, and vanished on it.
-              icon={<VeraFlame size={32} theme="dark" label="" />}
-              aria-label={`VERA's permit check${count ? `: ${count} finding${count === 1 ? "" : "s"}` : ""}`}
-              title={isLoading ? "VERA is checking the permits…" : count ? `VERA's permit check: ${count} finding${count === 1 ? "" : "s"}` : "VERA's permit check: nothing to flag"}
-            />
-          </Badge>
-        </span>
-      </Popover>
-    </div>
+    <Popover content={card} trigger="click" placement="topRight" arrow={false} overlayClassName="rf-vera-popover">
+      <Badge count={count} size="small" color={summary.high ? token.colorError : token.colorWarning} offset={[-4, 2]}>
+        <Button
+          className="rf-vera-inline"
+          icon={<VeraFlame size={20} theme={isDark ? "dark" : "light"} label="" />}
+          style={{ background: token.colorPrimaryBg, borderColor: token.colorPrimaryBorder, color: token.colorPrimaryText }}
+          aria-label={`VERA's permit check${count ? `: ${count} finding${count === 1 ? "" : "s"}` : ""}`}
+          title={isLoading ? "VERA is checking the permits…" : count ? `VERA's permit check: ${count} finding${count === 1 ? "" : "s"}` : "VERA's permit check: nothing to flag"}
+        >
+          VERA check
+        </Button>
+      </Badge>
+    </Popover>
   );
 };
 

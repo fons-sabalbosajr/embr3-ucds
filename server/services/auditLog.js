@@ -109,13 +109,83 @@ const unitOf = (path) => {
   return /^\/api\/erms\//.test(path || '') ? 'records' : null;
 };
 
+// ── People, not processes (2 Dec 2026) ───────────────────────────────────────
+//
+// The trail had filled with entries no person made: test runs pointed at the
+// live database (__test_*, zz-verify-*), probes (tmp.*), demo accounts,
+// scripts (cli:*, "Claude Code (maintenance)"), "system" and entries with no
+// one at all. The Audit Logs screen now lists only the accounts that exist —
+// the people who sign in — and the Developer can remove the rest
+// (purgeNonHuman). Entries are still written as before; the screen decides
+// what is a person.
+
+let accountsCache = { at: 0, list: [] };
+/** The accounts that sign in: [{ username, name, role }]. Cached for a minute. */
+async function accounts() {
+  if (Date.now() - accountsCache.at < 60000 && accountsCache.list.length) return accountsCache.list;
+  await connectToMongo();
+  const rows = await getDb().collection('users').find({}, { projection: { username: 1, name: 1, permission: 1 } }).toArray();
+  const list = rows.filter((u) => typeof u.username === 'string' && u.username).map((u) => ({ username: u.username, name: u.name || null, role: u.permission || null }));
+  accountsCache = { at: Date.now(), list };
+  return list;
+}
+const humanUsernames = async () => (await accounts()).map((a) => a.username);
+
+/** The query for entries made by no current account. */
+const notHuman = (humans) => ({ $or: [{ username: { $nin: humans } }, { username: null }] });
+
+/**
+ * What an entry says, in words: the legacy middleware wrote request
+ * mechanics ("Updated/Modify fields: {…json…}", "Performed action on path:
+ * /api/…"), which the table showed raw.
+ */
+const VERB = { GET: 'Viewed', POST: 'Submitted', PUT: 'Edited', PATCH: 'Edited', DELETE: 'Deleted' };
+function pathWords(path) {
+  return String(path || '')
+    .replace(/^\/api\//, '/')
+    .replace(/\/[a-f\d]{24}(?=\/|$)/gi, '/…')
+    .replace(/\/[A-Z]{2}-\d+(?=\/|$)/g, '/…');
+}
+function describe(doc) {
+  const label = String(doc.actionLabel || doc.message || '');
+  const fields = /^Updated\/Modify fields: (\{[\s\S]*\})$/.exec(label);
+  if (fields) {
+    try {
+      const keys = Object.keys(JSON.parse(fields[1]));
+      if (!keys.length) return 'Saved with no field changed';
+      return `Changed ${keys.slice(0, 6).join(', ')}${keys.length > 6 ? ` and ${keys.length - 6} more` : ''}`;
+    } catch {
+      return 'Changed fields';
+    }
+  }
+  const added = /^Added data: (\{[\s\S]*\})$/.exec(label);
+  if (added) {
+    try {
+      const body = JSON.parse(added[1]);
+      const what = body.sort_key || body.id_no || body.name || body.title || body.username || null;
+      return what ? `Added ${what}` : 'Added a record';
+    } catch {
+      return 'Added a record';
+    }
+  }
+  const generic = /^Performed action on path: (.*)$/.exec(label);
+  if (generic) return `${VERB[doc.method] || doc.method || 'Used'} ${pathWords(generic[1])}`;
+  const fetched = /^Fetched data from (.*)$/.exec(label);
+  if (fetched) return `Viewed ${fetched[1]}`;
+  return label.length > 600 ? `${label.slice(0, 600)}…` : label;
+}
+
 /** The fixed shape a screen receives. */
-function present(doc) {
+function present(doc, people = null) {
   const label = doc.actionLabel || doc.message || '';
+  const person = people?.get(doc.username) || null;
   return {
     _id: String(doc._id),
     timestamp: doc.timestamp || doc.createdAt || doc.date || null,
     username: doc.username || null,
+    name: person?.name || null,
+    role: person?.role || null,
+    summary: describe(doc),
     actionType: doc.actionType || doc.operation || null,
     actionLabel: label.length > 600 ? `${label.slice(0, 600)}…` : label,
     // A Developer's note on the entry (PUT /api/dev/activity-logs/:id).
@@ -133,30 +203,41 @@ function present(doc) {
   };
 }
 
+/** One tab's filter, confined to entries made by people (current accounts). */
+const forPeople = (filter, humans) => ({ $and: [filter, { username: { $in: humans } }] });
+
 async function list(category, { page = 1, pageSize = 50, ...criteria } = {}) {
   const filter = buildFilter(category, criteria);
   if (!filter) return null;
+  const people = await accounts();
+  const humans = people.map((a) => a.username);
+  const byName = new Map(people.map((a) => [a.username, a]));
   // UCDS and Admin, once moved (phase B2.2): read from SQL Server.
   const store = require('./activityStore');
-  if (await store.readsSql(category)) return store.list(category, { page, pageSize, ...criteria });
+  if (await store.readsSql(category)) {
+    const out = await store.list(category, { page, pageSize, ...criteria, humans });
+    return { ...out, items: out.items.map((i) => ({ ...i, name: byName.get(i.username)?.name || null, role: byName.get(i.username)?.role || null, summary: describe(i) })) };
+  }
   const size = Math.min(Math.max(Number(pageSize) || 50, 1), 200);
   const skip = (Math.max(Number(page) || 1, 1) - 1) * size;
   await connectToMongo();
   const col = getDb().collection(COLLECTION);
+  const scoped = forPeople(filter, humans);
   const [total, docs] = await Promise.all([
-    col.countDocuments(filter),
-    col.find(filter).sort({ timestamp: -1, createdAt: -1, _id: -1 }).skip(skip).limit(size).toArray(),
+    col.countDocuments(scoped),
+    col.find(scoped).sort({ timestamp: -1, createdAt: -1, _id: -1 }).skip(skip).limit(size).toArray(),
   ]);
-  return { total, items: docs.map(present) };
+  return { total, items: docs.map((d) => present(d, byName)) };
 }
 
-/** Entries per tab: all time, and in the last seven days. */
+/** Entries per tab: all time, and in the last seven days. People only, as the tabs list them. */
 async function summary(now = new Date()) {
   await connectToMongo();
   const col = getDb().collection(COLLECTION);
   const weekAgo = new Date(now.getTime() - 7 * 86400000);
+  const humans = await humanUsernames();
   const store = require('./activityStore');
-  const fromSql = (await Promise.all(CATEGORY_KEYS.map((k) => store.readsSql(k)))).some(Boolean) ? await store.summary(now) : null;
+  const fromSql = (await Promise.all(CATEGORY_KEYS.map((k) => store.readsSql(k)))).some(Boolean) ? await store.summary(now, humans) : null;
   const counts = await Promise.all(
     CATEGORY_KEYS.map(async (key) => {
       if (fromSql && (await store.readsSql(key))) {
@@ -164,8 +245,8 @@ async function summary(now = new Date()) {
         return [key, { label: CATEGORIES[key].label, total: s.total, week: s.week }];
       }
       const [total, week] = await Promise.all([
-        col.countDocuments(CATEGORIES[key].filter),
-        col.countDocuments(buildFilter(key, { start: weekAgo.toISOString() })),
+        col.countDocuments(forPeople(CATEGORIES[key].filter, humans)),
+        col.countDocuments(forPeople(buildFilter(key, { start: weekAgo.toISOString() }), humans)),
       ]);
       return [key, { label: CATEGORIES[key].label, total, week }];
     })
@@ -173,4 +254,26 @@ async function summary(now = new Date()) {
   return Object.fromEntries(counts);
 }
 
-module.exports = { CATEGORIES, CATEGORY_KEYS, buildFilter, redact, present, unitOf, list, summary, COLLECTION };
+/**
+ * Entries made by no current account, per tab — and, unless `dryRun`, gone:
+ * from MongoDB's app-logs and from SQL Server's eu.activity_log. Returns
+ * what was (or would be) removed, and by whom.
+ */
+async function purgeNonHuman({ dryRun = true } = {}) {
+  await connectToMongo();
+  const col = getDb().collection(COLLECTION);
+  const humans = await humanUsernames();
+  if (!humans.length) throw new Error('No accounts were found, so nothing can be told apart. Nothing was removed.');
+  const filter = notHuman(humans);
+  const [byTab, byActor] = await Promise.all([
+    Promise.all(CATEGORY_KEYS.map(async (k) => [k, await col.countDocuments({ $and: [CATEGORIES[k].filter, filter] })])),
+    col.aggregate([{ $match: filter }, { $group: { _id: '$username', n: { $sum: 1 } } }, { $sort: { n: -1 } }, { $limit: 100 }]).toArray(),
+  ]);
+  const mongo = { total: byTab.reduce((n, [, c]) => n + c, 0), byTab: Object.fromEntries(byTab), byActor: byActor.map((r) => ({ username: r._id ?? null, entries: r.n })) };
+  const sql = await require('./activityStore').purgeNonHuman(humans, { dryRun }).catch((e) => ({ error: e.message }));
+  let removed = 0;
+  if (!dryRun) removed = (await col.deleteMany(filter)).deletedCount || 0;
+  return { dryRun, keep: humans, mongo: { ...mongo, removed }, sql };
+}
+
+module.exports = { CATEGORIES, CATEGORY_KEYS, buildFilter, redact, present, describe, unitOf, list, summary, accounts, purgeNonHuman, COLLECTION };

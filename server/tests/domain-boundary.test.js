@@ -83,7 +83,7 @@ describe('unauthenticated access', () => {
     '/api/auth/me',
     '/api/ucds/count',
     '/api/draft-report',
-    '/api/org-units',
+    '/api/audit/summary',
   ])('%s requires a session', async (path) => {
     const res = await request(app).get(path);
     expect(res.status).toBe(401);
@@ -136,7 +136,7 @@ describe('a user holding the ucds domain', () => {
 
   it('is refused the admin domain', async () => {
     const agent = await signIn(PLANNING);
-    const res = await agent.post('/api/org-units').send({ code: 'NOPE' });
+    const res = await agent.get('/api/audit/summary');
     expect(res.status).toBe(403);
     expect(res.body.code).toBe('DOMAIN_FORBIDDEN');
   });
@@ -172,12 +172,6 @@ describe('a user without the ucds domain', () => {
     expect((await agent.get('/api/ucds/count')).status).toBe(403);
   });
 
-  it('may read shared org master data', async () => {
-    const agent = await signIn(RECORDS);
-    const res = await agent.get('/api/org-units');
-    expect(res.status).toBe(200);
-    expect(Array.isArray(res.body.orgUnits)).toBe(true);
-  });
 });
 
 describe('removed modules', () => {
@@ -201,7 +195,7 @@ describe('removed modules', () => {
   it('left the shared UCDS endpoints alone', async () => {
     // The removed screens called these too, but so does everything else. A
     // 401 proves the route still exists and is still guarded.
-    for (const path of ['/api/ucds/count', '/api/ucds-log', '/api/org-units']) {
+    for (const path of ['/api/ucds/count', '/api/ucds-log']) {
       const res = await request(app).get(path);
       expect(res.status).not.toBe(404);
     }
@@ -213,7 +207,8 @@ describe('request validation', () => {
     const agent = await signIn(PLANNING);
     // Refused for the domain before validation runs, which is the correct
     // order: authorization first, then shape.
-    const res = await agent.post('/api/org-units').send({ code: '' });
+    // (Organizational Units, the route this used, was removed on 2 Dec 2026.)
+    const res = await agent.post('/api/sign-in-history/remove').send({ ids: [] });
     expect(res.status).toBe(403);
   });
 });

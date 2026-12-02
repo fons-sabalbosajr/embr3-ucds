@@ -37,6 +37,7 @@ async function connectWithRetry(attempt = 0) {
     await require("./services/menuItems").ensureIndexes();
     await require("./services/customTables").ensureIndexes();
     await require("./services/signInHistory").ensureIndexes();
+    await require("./services/vera/registerIntake").ensureIndexes();
     const erms = require("./modules/erms");
     if (erms.isEnabled()) {
       await erms.ensureIndexes();

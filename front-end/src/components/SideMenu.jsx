@@ -24,6 +24,7 @@ import {
   SettingOutlined,
   FileTextOutlined,
   FireOutlined,
+  FileAddOutlined,
   PlusOutlined,
 } from "@ant-design/icons";
 import { Link, useNavigate, useLocation } from "react-router-dom";
@@ -731,6 +732,16 @@ const SideMenu = ({ theme, currentUser, collapsed, setCollapsed, mobile = false 
               </div>
             ),
           },
+          // ECCs the Records Unit filed, to add to the register with VERA: the Planning Unit.
+          (isDeveloper || role === "admin" || role === "planning") && {
+            key: "/e-universe/ucds/register-intake",
+            icon: <FileAddOutlined />,
+            label: (
+              <div className="menu-label-wrapper submenu-item-label">
+                <Link to="/e-universe/ucds/register-intake">Register intake</Link>
+              </div>
+            ),
+          },
           // VERA's check of the register: the Developer and administrators.
           (isDeveloper || role === "admin") && {
             key: "/e-universe/vera-check",
@@ -847,14 +858,6 @@ const SideMenu = ({ theme, currentUser, collapsed, setCollapsed, mobile = false 
           label: (
             <div className="menu-label-wrapper submenu-item-label">
               <Link to="/e-universe/admin/audit">Audit Logs</Link>
-            </div>
-          ),
-        },
-        {
-          key: "/e-universe/admin/org-units",
-          label: (
-            <div className="menu-label-wrapper submenu-item-label">
-              <Link to="/e-universe/admin/org-units">Organizational Units</Link>
             </div>
           ),
         },

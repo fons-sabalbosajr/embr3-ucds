@@ -29,6 +29,7 @@ import {
   ClockCircleOutlined,
   SafetyCertificateOutlined,
   ToolOutlined,
+  FileAddOutlined,
 } from "@ant-design/icons";
 import { useNavigate } from "react-router-dom";
 // import { formatDistanceToNow } from "date-fns"; // Removed as dateAdded is not used
@@ -65,6 +66,7 @@ const ITEM_LOOK = {
   "vera-permit-expiring": [ClockCircleOutlined, "gold"],
   "vera-permit-nov": [ExclamationCircleOutlined, "volcano"],
   "portal-decide": [FileSearchOutlined, "gold"],
+  "register-intake": [FileAddOutlined, "gold"],
   "portal-chat": [MailOutlined, "blue"],
 };
 
@@ -670,9 +672,13 @@ const NotificationsPopover = ({
   // Only the areas this account works in. The Developer holds every domain
   // and unit, so sees every tab; a Legal officer sees ERMS alone; a Planning
   // encoder sees the register.
-  const hasUcds = domains.includes("ucds");
+  // The register's checks (IDs for repair, duplicate ECC/CNC) and VERA's are
+  // the Developer's since 2 Dec 2026; the Planning Unit has Register intake.
+  const isDeveloper = String(currentUser?.role || "").toLowerCase() === "developer";
+  const hasUcds = domains.includes("ucds") && isDeveloper;
   const hasErms = domains.includes("erms");
   const hasAdmin = ermsNotifications.some((i) => i.group === "Admin");
+  const intakeCount = ermsNotifications.filter((i) => i.group === "Intake").length;
   // The Document Portal is everyone's, so its tab shows whenever it has something.
   const portalCount = ermsNotifications.filter((i) => i.group === "Document Portal").length;
   const registerCount = groupedKeys.length;
@@ -686,6 +692,7 @@ const NotificationsPopover = ({
     </span>
   );
   const tabItems = [
+    intakeCount > 0 && { key: "intake", label: label("Intake", ermsNotifications.filter((i) => i.group === "Intake").reduce((n, i) => n + (i.count || 0), 0)), children: actionGroup("Intake") },
     portalCount > 0 && { key: "portal", label: label("Portal", portalCount), children: actionGroup("Document Portal") },
     hasErms && { key: "erms", label: label("ERMS", ermsCount), children: actionGroup("ERMS") },
     hasUcds && { key: "register", label: label("Register", registerCount), children: notificationsContent },
@@ -694,7 +701,7 @@ const NotificationsPopover = ({
     hasAdmin && { key: "admin", label: label("Admin", ermsNotifications.filter((i) => i.group === "Admin").length), children: actionGroup("Admin") },
   ].filter(Boolean);
   // Open on the first tab with something in it.
-  const firstBusy = tabItems.find((t) => (t.key === "erms" ? ermsCount : t.key === "register" ? registerCount : t.key === "duplicates" ? duplicateCount : t.key === "portal" ? portalCount : t.key === "vera" ? veraCount : 1))?.key;
+  const firstBusy = tabItems.find((t) => (t.key === "erms" ? ermsCount : t.key === "register" ? registerCount : t.key === "duplicates" ? duplicateCount : t.key === "portal" ? portalCount : t.key === "vera" ? veraCount : t.key === "intake" ? intakeCount : 1))?.key;
   const activeTab = tabItems.some((t) => t.key === tab) ? tab : firstBusy || tabItems[0]?.key;
   const total = registerCount + duplicateCount + ermsNotifications.length;
   const busy = isLoading || isProcessingNotifications || isProcessingWarnings;
@@ -706,7 +713,7 @@ const NotificationsPopover = ({
           <Typography.Text strong style={{ fontSize: 15 }}>Notifications</Typography.Text>
           <div>
             <Typography.Text type="secondary" style={{ fontSize: 11 }}>
-              {canSeeAllNotifications ? "Everything across the system" : "For what your account can act on"}
+              {isDeveloper ? "Everything across the system" : "For what your account can act on"}
             </Typography.Text>
           </div>
         </div>

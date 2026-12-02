@@ -162,6 +162,8 @@ const listQuery = z.object({
   pageSize: z.coerce.number().int().min(1).max(100).default(25),
   sortBy: z.enum(SORTABLE).default('document.uploadedAt'),
   sortDir: z.coerce.number().int().refine((v) => v === 1 || v === -1).default(-1),
+  // Export selected: the chosen serials, comma separated (exportService).
+  serials: z.string().trim().max(80000).optional(),
 });
 
 const serialParam = z.object({ serialNo: z.string().trim().min(3).max(60) });
@@ -245,6 +247,8 @@ router.get('/api/erms/records', ermsAccess, validate(listQuery, 'query'), ctrl.l
 // The Document Library as Excel — the list's filters, every field. Before
 // /records/:serialNo, which would otherwise take "export" for a serial.
 router.get('/api/erms/records/export', ermsAccess, expensiveLimiter, validate(listQuery, 'query'), ctrl.exportRecords);
+// Export selected: the chosen rows' serials in the body (too many for a URL).
+router.post('/api/erms/records/export', ermsAccess, expensiveLimiter, validate(listQuery), ctrl.exportRecords);
 router.post('/api/erms/records', ermsWrite, validate(createSchema), ctrl.createRecord);
 
 // Create a record and file its scan in one multipart request: `payload`
@@ -274,7 +278,7 @@ router.get('/api/erms/records/next-serial', ermsWrite, ctrl.nextSerial);
 router.get(
   '/api/erms/records/duplicates',
   ermsAccess,
-  validate(z.object({ permitNumber: z.string().trim().max(120).optional(), fileName: z.string().trim().max(400).optional(), exclude: z.string().trim().max(60).optional() }), 'query'),
+  validate(z.object({ permitNumber: z.string().trim().max(120).optional(), fileName: z.string().trim().max(400).optional(), exclude: z.string().trim().max(60).optional(), proponentName: z.string().trim().max(300).optional(), projectTitle: z.string().trim().max(500).optional() }), 'query'),
   ctrl.duplicateCheck
 );
 router.get('/api/erms/records/duplicate-groups', ermsAccess, expensiveLimiter, ctrl.duplicateGroups);
@@ -321,6 +325,7 @@ const unitListQuery = z.object({
   pageSize: z.coerce.number().int().min(1).max(100).default(25),
   sortBy: z.string().trim().max(40).optional(),
   sortDir: z.coerce.number().int().optional(),
+  serials: z.string().trim().max(80000).optional(),
 });
 const unitUpdateSchema = z.object({
   province: z.enum(PROVINCE_KEYS).optional(),
@@ -448,6 +453,7 @@ router.post(
 );
 router.post('/api/erms/units/:unit/vera/read-scan', ermsAccess, validate(unitParam, 'params'), expensiveLimiter, uploadOne, unitCtrl.veraReadScan);
 router.get('/api/erms/units/:unit/documents/export', ermsAccess, expensiveLimiter, validate(unitParam, 'params'), validate(unitListQuery, 'query'), unitCtrl.exportDocuments);
+router.post('/api/erms/units/:unit/documents/export', ermsAccess, expensiveLimiter, validate(unitParam, 'params'), validate(unitListQuery), unitCtrl.exportDocuments);
 router.get('/api/erms/units/:unit/documents/:serialNo', ermsAccess, validate(unitSerialParam, 'params'), unitCtrl.getDocument);
 router.patch('/api/erms/units/:unit/documents/:serialNo', ermsAccess, validate(unitSerialParam, 'params'), validate(unitUpdateSchema), unitCtrl.updateDocument);
 // A Legal or Laboratory document's custody trail, as a record's.

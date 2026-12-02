@@ -781,12 +781,15 @@ async function getDocumentFileInfo(req, res, next) {
 }
 
 /** A unit's Document Library as an Excel workbook: the list's filters, every field. */
+// GET with the list's filters, or POST with the chosen rows (Export selected): the body.
+const exportQueryOf = (req) => (req.method === 'POST' ? req.body || {} : req.query);
+
 async function exportDocuments(req, res, next) {
   try {
     const user = await principalOf(req);
     const { isDeveloper } = require('../../../services/authorization');
-    const { buffer, count, truncated } = await require('../services/exportService').unitWorkbook(user, req.params.unit, req.query, { developer: isDeveloper(user) });
-    await audit.record(req, { domain: DOMAINS.ERMS, action: 'export', label: `${req.params.unit} Document Library exported (${count} documents)`, collection: units.COLLECTION, changes: { filters: req.query, count }, includeBody: false });
+    const { buffer, count, truncated } = await require('../services/exportService').unitWorkbook(user, req.params.unit, exportQueryOf(req), { developer: isDeveloper(user) });
+    await audit.record(req, { domain: DOMAINS.ERMS, action: 'export', label: `${req.params.unit} Document Library exported (${count} documents${exportQueryOf(req).serials ? ', chosen rows' : ''})`, collection: units.COLLECTION, changes: { filters: { ...exportQueryOf(req), serials: undefined }, chosen: exportQueryOf(req).serials ? String(exportQueryOf(req).serials).split(',').length : undefined, count }, includeBody: false });
     const name = `ERMS-${req.params.unit === 'legal' ? 'Legal' : 'Laboratory'}-${new Date().toISOString().slice(0, 10)}.xlsx`;
     res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
     res.setHeader('Content-Disposition', `attachment; filename="${name}"`);

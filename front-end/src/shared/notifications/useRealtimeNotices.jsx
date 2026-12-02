@@ -23,6 +23,55 @@ import { isPushOn } from "./devicePush";
 // notice never appears twice.
 // ---------------------------------------------------------------------------
 
+// A request someone is waiting on (the Document Portal): heard and seen even
+// with the tab behind another — a short chime, and the tab's title flashing
+// until the person looks.
+const URGENT = new Set(["portal-request", "portal-reminder"]);
+
+function chime() {
+  try {
+    const Ctx = window.AudioContext || window.webkitAudioContext;
+    if (!Ctx) return;
+    const ctx = new Ctx();
+    [880, 1175].forEach((freq, i) => {
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = "sine";
+      osc.frequency.value = freq;
+      const t = ctx.currentTime + i * 0.18;
+      gain.gain.setValueAtTime(0.0001, t);
+      gain.gain.exponentialRampToValueAtTime(0.25, t + 0.02);
+      gain.gain.exponentialRampToValueAtTime(0.0001, t + 0.35);
+      osc.connect(gain).connect(ctx.destination);
+      osc.start(t);
+      osc.stop(t + 0.4);
+    });
+    setTimeout(() => ctx.close().catch(() => {}), 1200);
+  } catch {
+    /* a browser that will not play before the page is touched: the notice still shows */
+  }
+}
+
+let flashing = null;
+function flashTitle(text) {
+  if (flashing || document.visibilityState === "visible") return;
+  const original = document.title;
+  let on = false;
+  const timer = setInterval(() => {
+    on = !on;
+    document.title = on ? `● ${text}` : original;
+  }, 1000);
+  const stop = () => {
+    if (document.visibilityState !== "visible") return;
+    clearInterval(timer);
+    document.title = original;
+    document.removeEventListener("visibilitychange", stop);
+    flashing = null;
+  };
+  document.addEventListener("visibilitychange", stop);
+  flashing = timer;
+}
+
 export default function useRealtimeNotices({ enabled, username, onNotice }) {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
@@ -48,6 +97,10 @@ export default function useRealtimeNotices({ enabled, username, onNotice }) {
       for (const area of ["dashboard", "messages"]) queryClient.invalidateQueries({ queryKey: ["erms", area] });
       if (String(notice.kind || "").startsWith("portal-")) queryClient.invalidateQueries({ queryKey: ["portal"] });
       const open = () => navigate(notice.url || "/e-universe/home");
+      if (URGENT.has(notice.kind)) {
+        chime();
+        flashTitle(notice.title || "New request");
+      }
       if (document.visibilityState === "hidden" && "Notification" in window && Notification.permission === "granted" && !(await isPushOn())) {
         try {
           const n = new Notification(notice.title, { body: notice.body, tag: notice.tag, icon: `${import.meta.env.BASE_URL}notice-icon.png` });
@@ -69,7 +122,7 @@ export default function useRealtimeNotices({ enabled, username, onNotice }) {
         placement: "topRight",
         // Something to act on stays until dismissed: a request to decide, or
         // an approval to open before its time runs.
-        duration: ["portal-request", "portal-chat", "portal-decision", "portal-seated"].includes(notice.kind) ? 0 : 8,
+        duration: ["portal-request", "portal-reminder", "portal-chat", "portal-decision", "portal-seated"].includes(notice.kind) ? 0 : 8,
         actions: (
           <Button
             type="primary"

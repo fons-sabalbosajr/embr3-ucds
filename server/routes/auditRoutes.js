@@ -20,6 +20,15 @@ router.get('/api/audit/summary', ...admins, async (req, res, next) => {
   }
 });
 
+// The people the trail lists: the accounts that sign in, for the "Who" filter.
+router.get('/api/audit/actors', ...admins, async (req, res, next) => {
+  try {
+    res.json({ accounts: await auditLog.accounts() });
+  } catch (error) {
+    next(error);
+  }
+});
+
 router.get('/api/audit/logs/:category', ...admins, async (req, res, next) => {
   try {
     const { q, username, start, end, outcome, page, pageSize } = req.query;

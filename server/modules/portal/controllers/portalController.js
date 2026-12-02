@@ -222,6 +222,7 @@ const decide = wrap(async (req, res) => {
     grantedMinutes: request.grantedMinutes,
     pages: request.pages?.all === false ? request.pages.spec : request.pages ? 'all' : null,
     note: request.decisionNote,
+    checks: request.decisionChecks || null,
   });
   res.json({ request });
 });

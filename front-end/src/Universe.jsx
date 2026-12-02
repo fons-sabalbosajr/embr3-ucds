@@ -49,6 +49,7 @@ const CustomItemPage = lazy(() => import("./modules/ucds/custom/CustomItemPage")
 // Universe Central DB › Reports (it used to open the user list).
 const Report = lazy(() => import("./modules/ucds/reports/UcdsReports"));
 const UcdsVeraCheck = lazy(() => import("./modules/ucds/vera/UcdsVeraCheck"));
+const RegisterIntake = lazy(() => import("./modules/ucds/intake/RegisterIntake"));
 const Posting = lazy(() => import("./modules/admin/posting/Posting"));
 // Admin Settings › Audit Logs: one tab per sub-application.
 const AuditLogs = lazy(() => import("./modules/admin/audit/AuditLogs"));
@@ -81,13 +82,13 @@ import { subsystemOf } from "./shared/subsystems";
 import { clearSessionToken } from "./shared/sessionToken";
 import RoleGuard from "./auth/RoleGuard";
 import Forbidden from "./shared/components/Forbidden";
-const OrgUnits = lazy(() => import("./modules/admin/OrgUnits"));
 import GeneralSettings from "./modules/settings/GeneralSettings";
 const UcdsSettings = lazy(() => import("./modules/settings/UcdsSettings"));
 import { settingsPath } from "./modules/erms/settingsPath";
 import { fetchRecords, fetchUnitDashboard, fetchUnitDocuments, fetchUnreadMessages } from "./modules/erms/api/ermsService";
 import visibleInterval from "./shared/visibleInterval";
 import { getVeraFixesPending, getVeraRepairs } from "./modules/vera/veraService";
+import { fetchRegisterIntakeCount } from "./modules/ucds/ucdsService";
 import { getSocket, initializeSocket } from "./api/socketService";
 import { fetchChatSummary, fetchDesk as fetchPortalDesk } from "./modules/portal/portalService";
 import { HeaderLanterns } from "./components/holiday/HolidayDecor";
@@ -238,9 +239,15 @@ const Universe = () => {
   // so every navigation asked again, and each answer was 17.7 MB.
   const hasUcds = domains.includes("ucds");
   const hasErms = domains.includes("erms");
+  const roleKey = String(userRole || "").toLowerCase();
+  const isDeveloperAccount = roleKey === "developer";
+  // Since 2 Dec 2026 the register's own checks (IDs for repair, duplicate
+  // ECC/CNC) are the Developer's, with VERA's: the Planning Unit is told
+  // about the ECCs to add to the register instead (Register intake).
+  const seesRegisterChecks = hasUcds && isDeveloperAccount;
   const fetchDataIssues = useCallback(async () => {
     if (!auth) return; // Ensure auth is true before fetching
-    if (!hasUcds) {
+    if (!seesRegisterChecks) {
       setNotifications([]);
       return;
     }
@@ -319,7 +326,7 @@ const Universe = () => {
     } finally {
       setIsLoading(false); // Clear loading for notifications
     }
-  }, [auth, hasUcds, setIsLoading, setNotifications]);
+  }, [auth, hasUcds, seesRegisterChecks, setIsLoading, setNotifications]);
 
   useEffect(() => {
     if (!auth) return; // Only fetch if authenticated
@@ -329,15 +336,22 @@ const Universe = () => {
 
   // ---------------------------------------------------------------------------
   // The bell's action items: what this account can act on, and nothing it
-  // cannot. Each is a count the server already scopes to the account, so a
-  // Legal officer is told about Legal, the Records Unit about records, an
-  // administrator about accounts — and the Developer, who holds every
-  // domain and unit, about all of it. Small reads, so they are checked again
-  // every two minutes while the tab is in view (the register check above is
-  // large and stays on demand).
+  // cannot. Each is a count the server already scopes to the account:
+  //
+  //   Records, Legal, Laboratory   their unit's own: messages, records to
+  //                                review, scans missing, calibration, and
+  //                                the Document Portal requests to decide.
+  //   Planning                     the ECCs Records filed, to add to the
+  //                                register with VERA (Register intake).
+  //   Developer                    all of the above, and the system's own:
+  //                                VERA's checks and repairs, the register's
+  //                                checks, account requests.
+  //
+  // Small reads, so they are checked again every two minutes while the tab
+  // is in view (the register check above is large and stays on demand).
   // ---------------------------------------------------------------------------
   const ermsUnitsKey = (erms.units || []).join(",");
-  const isDeveloperAccount = String(userRole || "").toLowerCase() === "developer";
+  const decidesIntake = hasUcds && ["planning", "developer", "admin"].includes(roleKey);
   const fetchActionItems = useCallback(async () => {
     if (!auth) return;
     // A unit taken down for maintenance is not asked for anything.
@@ -347,9 +361,9 @@ const Universe = () => {
     const count = (promise, pick) => promise.then(pick).catch(() => 0);
     // The Document Portal desk shows each unit its own requests (the Developer every unit's).
     const decidesPortal = hasErms && (units.length > 0 || isDeveloperAccount);
-    // VERA's repairs of the register: for those who may apply them (the Developer, administrators).
-    const maintainsRegister = hasUcds && ["developer", "admin"].includes(String(userRole || "").toLowerCase());
-    const [unread, flagged, legalNoScan, labNoScan, signUps, fixes, portalDesk, portalChats, repairs] = await Promise.all([
+    // VERA's repairs of the register: the Developer's.
+    const maintainsRegister = hasUcds && isDeveloperAccount;
+    const [unread, flagged, legalNoScan, labNoScan, signUps, fixes, portalDesk, portalChats, repairs, intake] = await Promise.all([
       hasErms ? count(fetchUnreadMessages(), (n) => Number(n) || 0) : 0,
       seesRecords ? count(fetchRecords({ flagged: true, page: 1, pageSize: 1 }), (r) => r?.total || 0) : 0,
       hasErms && units.includes("legal") ? count(fetchUnitDocuments("legal", { missingFile: true, pageSize: 1 }), (r) => r?.total || 0) : 0,
@@ -366,8 +380,17 @@ const Universe = () => {
       // Messages from people in the room, not read yet.
       decidesPortal ? count(fetchChatSummary(), (chats) => (chats || []).reduce((n, c) => n + (c.unread || 0), 0)) : 0,
       maintainsRegister ? getVeraRepairs().catch(() => null) : null,
+      // New and amended ECCs Records filed, for the register (services/vera/registerIntake).
+      decidesIntake ? count(fetchRegisterIntakeCount(), (r) => Number(r?.pending) || 0) : 0,
     ]);
     const items = [];
+    if (intake > 0) {
+      items.push({
+        type: "register-intake", group: "Intake", tone: "warning", count: intake, href: "/e-universe/ucds/register-intake",
+        title: `${intake} ${intake === 1 ? "ECC" : "ECCs"} from Records to add to the register`,
+        description: "New and amended ECCs filed in ERMS. Approve each and VERA fills in the Universe Central DB.",
+      });
+    }
     const portalPending = portalDesk?.pending?.length || 0;
     if (portalPending > 0) {
       items.push({
@@ -439,7 +462,7 @@ const Universe = () => {
       }
     }
     setErmsNotifications(items);
-  }, [auth, hasErms, hasUcds, userRole, ermsUnitsKey, isDeveloperAccount]);
+  }, [auth, hasErms, hasUcds, ermsUnitsKey, isDeveloperAccount, decidesIntake]);
 
   useEffect(() => {
     if (!auth) return undefined;
@@ -478,12 +501,15 @@ const Universe = () => {
     const onDatasets = (detail) => window.dispatchEvent(new CustomEvent("ucds:datasets-changed", { detail }));
     socket?.on("vera:repaired", onRepaired);
     socket?.on("vera:fixes", onFixes);
+    // An ECC raised for the register, or one decided: the intake count again.
+    socket?.on("ucds:intake", onFixes);
     socket?.on("ucds:datasets-changed", onDatasets);
     return () => {
       clearTimeout(t);
       clearTimeout(f);
       socket?.off("vera:repaired", onRepaired);
       socket?.off("vera:fixes", onFixes);
+      socket?.off("ucds:intake", onFixes);
       socket?.off("ucds:datasets-changed", onDatasets);
     };
   }, [auth, refreshAll, fetchActionItems]);
@@ -775,6 +801,10 @@ const Universe = () => {
                     }
                   />
                   <Route path="mbu" element={<MBU theme={theme} />} />
+                  {/* ECCs the Records Unit filed, for the Planning Unit to add with VERA. */}
+                  <Route element={<RoleGuard roles={["planning", "developer", "admin"]} user={currentUser} />}>
+                    <Route path="ucds/register-intake" element={<RegisterIntake />} />
+                  </Route>
                   </Route>
 
                   {/* Platform administration, consolidated under /admin.
@@ -870,16 +900,8 @@ const Universe = () => {
                       above). */}
                   <Route path="admin" element={<Navigate to={ROUTES.appHome} replace />} />
 
-                  {/* Shared master data. Administrators only — the API applies
-                      requireDomain('admin') to the write endpoints. */}
-                  <Route
-                    path="admin/org-units"
-                    element={
-                      <DomainGuard domain="admin" user={currentUser}>
-                        <OrgUnits />
-                      </DomainGuard>
-                    }
-                  />
+                  {/* Organizational Units was removed on 2 Dec 2026: an old link goes home. */}
+                  <Route path="admin/org-units" element={<Navigate to={ROUTES.appHome} replace />} />
 
                   {/* Appearance, for every role. Per-device display
                       preferences affect nobody else, so this needs no

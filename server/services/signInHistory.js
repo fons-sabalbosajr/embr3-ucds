@@ -150,4 +150,192 @@ async function list({ usernames = null, since = null, q = '', limit = 100 } = {}
   return collection().find(filter, { projection: { _id: 0 } }).sort({ at: -1 }).limit(top).toArray();
 }
 
-module.exports = { COLLECTION, STORE, TABLE, RETENTION_DAYS, ensureIndexes, record, list, toRow };
+// ── Data management (2 Dec 2026): Admin Settings › Sign-in History ─────────
+//
+// The history as data: filtered (text, account, event, period), paged and
+// counted on the server; summed up (per day, per account); exported; and,
+// for the Developer, entries removed — chosen ones, or everything before a
+// date. Read from SQL Server when the store mode is 'sql', MongoDB
+// otherwise; a removal reaches both.
+
+const { ObjectId } = require('mongodb');
+
+const EVENTS = ['sign-in', 'sign-out'];
+const usesSql = async () => (await euSql.storeMode(STORE)) === 'sql';
+const escapeRx = (s) => String(s).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+const likeText = (s) => `%${String(s).replace(/[[%_]/g, '[$&]')}%`;
+
+function criteria({ q = '', usernames = null, event = null, from = null, to = null } = {}) {
+  return {
+    q: String(q || '').trim().slice(0, 120),
+    usernames: Array.isArray(usernames) && usernames.length ? usernames.slice(0, 500).map(String) : null,
+    event: EVENTS.includes(event) ? event : null,
+    from: from && !Number.isNaN(Date.parse(from)) ? new Date(from) : null,
+    to: to && !Number.isNaN(Date.parse(to)) ? new Date(to) : null,
+  };
+}
+
+function sqlWhere(c) {
+  const params = {};
+  const where = [];
+  if (c.usernames) {
+    const marks = c.usernames.map((u, i) => {
+      params[`u${i}`] = [euSql.sql.NVarChar(128), u];
+      return `@u${i}`;
+    });
+    where.push(`username IN (${marks.join(', ')})`);
+  }
+  if (c.event) {
+    params.event = [euSql.sql.VarChar(16), c.event];
+    where.push('event = @event');
+  }
+  if (c.from) {
+    params.from = [euSql.sql.DateTime2(3), c.from];
+    where.push('occurred_at >= @from');
+  }
+  if (c.to) {
+    params.to = [euSql.sql.DateTime2(3), c.to];
+    where.push('occurred_at <= @to');
+  }
+  if (c.q) {
+    params.q = [euSql.sql.NVarChar(200), likeText(c.q)];
+    where.push('(username LIKE @q OR name LIKE @q OR ip LIKE @q OR user_agent LIKE @q)');
+  }
+  return { clause: where.length ? `WHERE ${where.join(' AND ')}` : '', params };
+}
+
+function mongoFilter(c) {
+  const filter = {};
+  if (c.usernames) filter.username = { $in: c.usernames };
+  if (c.event) filter.event = c.event;
+  if (c.from || c.to) filter.at = { ...(c.from ? { $gte: c.from } : {}), ...(c.to ? { $lte: c.to } : {}) };
+  if (c.q) {
+    const rx = new RegExp(escapeRx(c.q), 'i');
+    filter.$or = [{ username: rx }, { name: rx }, { ip: rx }, { userAgent: rx }];
+  }
+  return filter;
+}
+
+/** One page of the history, newest first, with how many match. Ids are "sql-<n>" or a MongoDB id. */
+async function query(input = {}, { page = 1, pageSize = 50 } = {}) {
+  const c = criteria(input);
+  const size = Math.min(Math.max(Number(pageSize) || 50, 1), 10000);
+  const skip = (Math.max(Number(page) || 1, 1) - 1) * size;
+  if (await usesSql()) {
+    await sqlWriter().flush();
+    const { clause, params } = sqlWhere(c);
+    const [count, rows] = await Promise.all([
+      euSql.query(`SELECT COUNT_BIG(*) AS n FROM ${TABLE} ${clause}`, params),
+      euSql.query(
+        `SELECT id, event, user_id AS userId, username, name, ip, user_agent AS userAgent, occurred_at AS at FROM ${TABLE} ${clause}
+         ORDER BY occurred_at DESC, id DESC OFFSET @skip ROWS FETCH NEXT @size ROWS ONLY`,
+        { ...params, skip: [euSql.sql.Int, skip], size: [euSql.sql.Int, size] }
+      ),
+    ]);
+    return { total: Number(count.recordset[0].n), items: rows.recordset.map((r) => ({ ...r, id: `sql-${r.id}` })) };
+  }
+  await connectToMongo();
+  const filter = mongoFilter(c);
+  const [total, docs] = await Promise.all([collection().countDocuments(filter), collection().find(filter).sort({ at: -1, _id: -1 }).skip(skip).limit(size).toArray()]);
+  return { total, items: docs.map(({ _id, ...d }) => ({ ...d, id: String(_id) })) };
+}
+
+/** For the filters: sign-ins, sign-outs, accounts, addresses, per day (latest 30 days of it), the busiest accounts. */
+async function summary(input = {}) {
+  const c = criteria(input);
+  if (await usesSql()) {
+    await sqlWriter().flush();
+    const { clause, params } = sqlWhere(c);
+    // Days in Philippine time.
+    const day = 'CONVERT(char(10), DATEADD(hour, 8, occurred_at), 23)';
+    const [totals, days, people] = await Promise.all([
+      euSql.query(
+        `SELECT SUM(CASE WHEN event = 'sign-in' THEN 1 ELSE 0 END) AS signIns, SUM(CASE WHEN event = 'sign-out' THEN 1 ELSE 0 END) AS signOuts,
+                COUNT(DISTINCT username) AS accounts, COUNT(DISTINCT ip) AS addresses, MIN(occurred_at) AS first, MAX(occurred_at) AS last
+         FROM ${TABLE} ${clause}`,
+        params
+      ),
+      euSql.query(`SELECT TOP 30 ${day} AS day, SUM(CASE WHEN event = 'sign-in' THEN 1 ELSE 0 END) AS signIns, COUNT(DISTINCT username) AS accounts FROM ${TABLE} ${clause} GROUP BY ${day} ORDER BY day DESC`, params),
+      euSql.query(`SELECT TOP 10 username, MAX(name) AS name, SUM(CASE WHEN event = 'sign-in' THEN 1 ELSE 0 END) AS signIns, MAX(occurred_at) AS last FROM ${TABLE} ${clause} GROUP BY username ORDER BY signIns DESC`, params),
+    ]);
+    const t = totals.recordset[0] || {};
+    return {
+      signIns: Number(t.signIns || 0),
+      signOuts: Number(t.signOuts || 0),
+      accounts: Number(t.accounts || 0),
+      addresses: Number(t.addresses || 0),
+      first: t.first || null,
+      last: t.last || null,
+      byDay: days.recordset.map((d) => ({ day: d.day, signIns: Number(d.signIns), accounts: Number(d.accounts) })).reverse(),
+      byAccount: people.recordset.map((p) => ({ username: p.username, name: p.name, signIns: Number(p.signIns), last: p.last })),
+    };
+  }
+  await connectToMongo();
+  const match = mongoFilter(c);
+  const isIn = { $cond: [{ $eq: ['$event', 'sign-in'] }, 1, 0] };
+  const isOut = { $cond: [{ $eq: ['$event', 'sign-out'] }, 1, 0] };
+  const [[t], days, people] = await Promise.all([
+    collection().aggregate([{ $match: match }, { $group: { _id: null, signIns: { $sum: isIn }, signOuts: { $sum: isOut }, accounts: { $addToSet: '$username' }, addresses: { $addToSet: '$ip' }, first: { $min: '$at' }, last: { $max: '$at' } } }]).toArray(),
+    collection().aggregate([{ $match: match }, { $group: { _id: { $dateToString: { format: '%Y-%m-%d', date: '$at', timezone: '+08:00' } }, signIns: { $sum: isIn }, accounts: { $addToSet: '$username' } } }, { $sort: { _id: -1 } }, { $limit: 30 }]).toArray(),
+    collection().aggregate([{ $match: match }, { $group: { _id: '$username', name: { $max: '$name' }, signIns: { $sum: isIn }, last: { $max: '$at' } } }, { $sort: { signIns: -1 } }, { $limit: 10 }]).toArray(),
+  ]);
+  return {
+    signIns: t?.signIns || 0,
+    signOuts: t?.signOuts || 0,
+    accounts: t?.accounts?.length || 0,
+    addresses: t?.addresses?.length || 0,
+    first: t?.first || null,
+    last: t?.last || null,
+    byDay: days.map((d) => ({ day: d._id, signIns: d.signIns, accounts: d.accounts.length })).reverse(),
+    byAccount: people.map((p) => ({ username: p._id, name: p.name, signIns: p.signIns, last: p.last })),
+  };
+}
+
+/** Remove chosen entries (ids from query()), from both stores. Returns how many went. */
+async function remove(ids = []) {
+  const list = (Array.isArray(ids) ? ids : []).map(String).slice(0, 1000);
+  const sqlIds = list.map((id) => /^sql-(\d+)$/.exec(id)?.[1]).filter(Boolean).map(Number);
+  const mongoIds = list.filter((id) => /^[a-f\d]{24}$/i.test(id));
+  const sqlOn = await euSql.isConfigured();
+  let removed = 0;
+  if (sqlIds.length && sqlOn) {
+    const params = {};
+    const marks = sqlIds.map((n, i) => {
+      params[`i${i}`] = [euSql.sql.BigInt, n];
+      return `@i${i}`;
+    });
+    removed += (await euSql.query(`DELETE FROM ${TABLE} WHERE id IN (${marks.join(', ')})`, params)).rowsAffected[0] || 0;
+  }
+  if (mongoIds.length) {
+    await connectToMongo();
+    removed += (await collection().deleteMany({ _id: { $in: mongoIds.map((id) => new ObjectId(id)) } })).deletedCount || 0;
+    if (sqlOn) {
+      const params = {};
+      const marks = mongoIds.map((id, i) => {
+        params[`m${i}`] = [euSql.sql.Char(24), id];
+        return `@m${i}`;
+      });
+      await euSql.query(`DELETE FROM ${TABLE} WHERE mongo_id IN (${marks.join(', ')})`, params).catch(() => {});
+    }
+  }
+  return removed;
+}
+
+/** Count (dryRun), or remove, every entry before a date — from both stores. */
+async function purgeBefore(before, { dryRun = true } = {}) {
+  const cutoff = new Date(before);
+  if (Number.isNaN(cutoff.getTime())) throw new Error('Choose a date.');
+  const out = { before: cutoff, mongo: 0, sql: 0, removed: 0 };
+  await connectToMongo();
+  out.mongo = await collection().countDocuments({ at: { $lt: cutoff } });
+  const sqlOn = await euSql.isConfigured();
+  const c = { c: [euSql.sql.DateTime2(3), cutoff] };
+  if (sqlOn) out.sql = Number((await euSql.query(`SELECT COUNT_BIG(*) AS n FROM ${TABLE} WHERE occurred_at < @c`, c)).recordset[0].n);
+  if (!dryRun) {
+    if (out.mongo) out.removed += (await collection().deleteMany({ at: { $lt: cutoff } })).deletedCount || 0;
+    if (sqlOn && out.sql) out.removed += (await euSql.query(`DELETE FROM ${TABLE} WHERE occurred_at < @c`, c)).rowsAffected[0] || 0;
+  }
+  return out;
+}
+
+module.exports = { COLLECTION, STORE, TABLE, RETENTION_DAYS, EVENTS, ensureIndexes, record, list, toRow, query, summary, remove, purgeBefore };

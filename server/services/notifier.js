@@ -75,17 +75,52 @@ function usernameFor(token) {
   });
 }
 
+// ── Who is active now (2 Dec 2026) ───────────────────────────────────────────
+//
+// "Online" used to mean "signed in": someone who closed the browser without
+// signing out stayed online for good. Active now means an E-Universe tab of
+// theirs is connected — their room has a socket in it. The first tab to
+// connect and the last to close are announced (services/presence), so every
+// Online users card turns the dot green or gray at once; lastSeen keeps when
+// the last tab closed, for "Active 5 min ago".
+
+const lastSeen = new Map();
+const tabsOf = (username) => (io && username ? io.sockets.adapter.rooms.get(roomOf(username))?.size || 0 : 0);
+
+function announce(username, online) {
+  if (!username) return;
+  if (!online) lastSeen.set(username, new Date());
+  try {
+    require('./presence').changed({ username, online });
+  } catch (err) {
+    console.warn('[notifier] presence:', err.message);
+  }
+}
+
+/** Whether this account has E-Universe open now, and when it last did. */
+function liveOf(username) {
+  const tabs = tabsOf(username);
+  return { active: tabs > 0, tabs, lastSeen: tabs > 0 ? new Date() : lastSeen.get(username) || null };
+}
+
 async function identify(socket, token) {
   // A tab that keeps its own sign-in says so (perTab): with no token it is
   // signed out, and must not hear the notices of whoever signed in last on
   // the browser's cookie. Older clients still fall back to the cookie.
   const perTab = socket.handshake.auth?.perTab === true;
   const username = await usernameFor(token || (perTab ? null : cookieToken(socket.handshake.headers.cookie)));
-  if (socket.data.username && socket.data.username !== username) socket.leave(roomOf(socket.data.username));
+  const before = socket.data.username;
+  if (before && before !== username) {
+    socket.leave(roomOf(before));
+    // Their last tab just became someone else's (or signed out).
+    if (!tabsOf(before)) announce(before, false);
+  }
   socket.data.username = username;
   if (username) {
+    const first = before !== username && !tabsOf(username);
     socket.join(roomOf(username));
     socket.join(SIGNED_IN);
+    if (first) announce(username, true);
   } else {
     socket.leave(SIGNED_IN);
   }
@@ -112,6 +147,11 @@ function attach(ioServer, store) {
       }
     }
     identify(socket, socket.handshake.auth?.token).catch(() => {});
+    // The last tab of an account closing: gray on every Online users card.
+    socket.on('disconnect', () => {
+      const username = socket.data.username;
+      if (username && !tabsOf(username)) announce(username, false);
+    });
     // A tab that signs in (or switches account) without reconnecting.
     socket.on('notify:identify', (payload, ack) => {
       identify(socket, payload?.token)
@@ -334,6 +374,31 @@ function emitTo(room, event, payload = {}) {
   if (io && room) io.to(room).emit(event, payload);
 }
 
+/**
+ * Who of these people a notice can reach right now: those with E-Universe
+ * open on some screen (a signed-in socket in their room), and those with
+ * device notices on. Someone in neither hears nothing until they look — the
+ * caller may then use another way (the Document Portal emails).
+ */
+async function reachOf(usernames) {
+  const list = [...new Set((usernames || []).filter(Boolean))];
+  const onScreen = [];
+  if (io) {
+    for (const u of list) {
+      const sockets = await io.in(roomOf(u)).fetchSockets().catch(() => []);
+      if (sockets.length) onScreen.push(u);
+    }
+  }
+  let withPush = [];
+  try {
+    await connectToMongo();
+    withPush = await subscriptions().distinct('username', { username: { $in: list }, paused: { $ne: true } });
+  } catch {
+    withPush = [];
+  }
+  return { onScreen, withPush, reachable: [...new Set([...onScreen, ...withPush])] };
+}
+
 /** notify(), not awaited — for a request that should answer straight away. */
 const notifyLater = (usernames, notice) =>
   setImmediate(() => {
@@ -370,6 +435,8 @@ module.exports = {
   attach,
   notify,
   notifyLater,
+  reachOf,
+  liveOf,
   broadcast,
   emitTo,
   onSocket,

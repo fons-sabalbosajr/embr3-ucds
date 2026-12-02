@@ -28,7 +28,6 @@ const nasRoutes = require("./routes/nasRoutes");
 const healthRoutes = require("./routes/healthRoutes");
 const developerRoutes = require("./routes/developerRoutes");
 const yearRoutes = require("./routes/yearRoutes");
-const orgUnitRoutes = require("./routes/orgUnitRoutes");
 
 const { corsOptions, originCheck } = require("./config/cors");
 const {
@@ -168,7 +167,8 @@ app.use(require("./routes/veraRoutes"));
 app.use(require("./routes/holidayRoutes"));
 app.use(require("./routes/progressTrackerRoutes"));
 app.use(require("./routes/notificationRoutes"));
-app.use(orgUnitRoutes);
+// Universe Central DB › Register intake: ECCs filed in ERMS, for Planning to add with VERA.
+app.use(require("./routes/registerIntakeRoutes"));
 
 // Cross-domain routes. The establishment→records panel lives here rather than
 // in the ERMS module because it hangs off a UCDS screen and must keep working

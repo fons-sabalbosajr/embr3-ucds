@@ -5,7 +5,6 @@ import SuggestInput from "../SuggestInput";
 import { Section, Value } from "../RecordForm";
 import { isListSerial, isRawLayout, NOV_RECOMMENDATION, PERMIT_PROCESSES } from "../registerLayout";
 import { FullDate } from "../DateInputs";
-import VeraPermitCheck from "./VeraPermitCheck";
 import "./permits.css";
 import "../recordform.css";
 
@@ -278,8 +277,7 @@ const Permits = ({ editedRecord, handleChange, isEditing, onRa8749Change }) => {
   return (
     <div className={`rf ${isEditing ? "is-editing" : "is-viewing"}`}>
       <div className="rf-permits">{laws.filter((l) => !l.whenHeld || held(l)).map(permitCard)}</div>
-      {/* VERA's check: a button floating at the foot of the tab, the check a card over the permits. */}
-      <VeraPermitCheck record={editedRecord} />
+      {/* VERA's check is in the record's footer, beside Generate report (ProvinceModal). */}
     </div>
   );
 };

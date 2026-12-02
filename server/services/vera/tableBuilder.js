@@ -425,7 +425,12 @@ const COUNT_RE = /\b(how\s+ma(?:ny|y)|number\s+of|no\.?\s+of|count|counts|total|
 // …about the register's establishments and permits, not a document count.
 const REGISTER_RE =
   /\b(establishments?|firms?|compan(?:y|ies)|proponents?|projects?|facilit(?:y|ies)|monitoring\s+plan|register|universe|ecc|cnc|pto|wwdp|discharge\s+permits?|permits?\s+to\s+operate|haz\w*|hw\s*id|pco|nov|violations?|compliant|non-?compliant|expired|expiring|valid|missing|section|industry|poultry|piggery|resort|hospital|mining|quarry|province|city|municipality|barangay|aurora|bataan|bulacan|nueva\s+ecija|pampanga|tarlac|zambales)\b/i;
-const wantsCount = (message) => COUNT_RE.test(String(message || '')) && REGISTER_RE.test(String(message || ''));
+// …and not the scans filed in ERMS: "how many ECC files were uploaded?" is
+// the Document Library's count, unless it names the establishments.
+const DOCUMENT_RE = /\b(files?|uploads?|uploaded|scans?|scanned|documents?|document\s+library|filed|attachments?|erms)\b/i;
+const ESTABLISHMENT_RE = /\b(establishments?|firms?|compan(?:y|ies)|monitoring\s+plan|register|universe\s+central)\b/i;
+const isDocumentCount = (message) => DOCUMENT_RE.test(String(message || '')) && !ESTABLISHMENT_RE.test(String(message || ''));
+const wantsCount = (message) => COUNT_RE.test(String(message || '')) && REGISTER_RE.test(String(message || '')) && !isDocumentCount(message);
 
 // Read by rule, not by a model: the question's permit, its state, the place,
 // the industry and the section are matched against the register's own values,
@@ -599,10 +604,53 @@ async function readCount(message, col) {
  * Answer a count question from the register — exact, and with no model call.
  * @returns {Promise<{answer: string, total: number}|null>} null when it is not one VERA can read
  */
+// Several permits in one question ("the total ECC, CNC, HAZ and PCO") are
+// counted each on its own — not as establishments holding all of them at
+// once, which is nearly always none — unless the question says together.
+const TOGETHER_RE = /\b(both|all\s+(?:of\s+)?(?:them|these|those|three|four|five)|together|at\s+the\s+same\s+time|and\s+also|(?:hold|have|has|with)\s+(?:both|all))\b/i;
+const KIND_SHORT = { ecc: 'ECC', cnc: 'CNC', ecccnc: 'ECC/CNC', hw: 'Hazardous Waste Generator ID', pco: 'PCO accreditation', pto: 'Permit to Operate (PTO)', wwdp: 'Wastewater Discharge Permit (WWDP)' };
+
+async function countEach(message, q, { col, user, container, year }) {
+  const held = q.conds.filter((c) => c.holds);
+  const base = q.conds.filter((c) => !c.holds);
+  const scope = provinceFilter(authorizedProvinces(user, container || null));
+  const narrowed = base.map((c) => c.mongo).filter(Boolean);
+  const query = { ...(scope || {}), $and: [...narrowed, { $or: held.map((c) => c.mongo) }] };
+  const fields = ['sort_key', 'province', 'city', 'industry_type', 'industry_subtype', 'industry_class', 'title', 'section_incharged', 'with_nov', 'permit_process', 'ecc_cnc', 'pto_code', 'wwdp_code', 'haz_id', 'pco_no'];
+  const tally = new Map(held.map((c) => [c.holds, { est: 0, numbers: 0 }]));
+  let any = 0;
+  for await (const r of col.find(query, { projection: Object.fromEntries(fields.map((k) => [k, 1])) })) {
+    if (!base.every((c) => c.test(r))) continue;
+    let counted = false;
+    for (const c of held) {
+      const kind = KIND_WORDS.find(([k]) => k === c.holds);
+      const nums = numbersOfKind(c.holds, kind[2], r).length;
+      if (!nums) continue;
+      const t = tally.get(c.holds);
+      t.est += 1;
+      t.numbers += nums;
+      counted = true;
+    }
+    if (counted) any += 1;
+  }
+  const n = (x) => new Intl.NumberFormat('en-PH').format(x);
+  const lines = [`In the ${year || 'active'} Monitoring Plan, counted separately for each permit:`, ''];
+  for (const c of held) {
+    const t = tally.get(c.holds);
+    lines.push(`- **${KIND_SHORT[c.holds] || c.holds}**: **${n(t.est)}** establishment${t.est === 1 ? '' : 's'}${t.numbers !== t.est ? `, **${n(t.numbers)}** number${t.numbers === 1 ? '' : 's'} in all (some hold more than one)` : ''}`);
+  }
+  lines.push(`- **Holding at least one of them**: **${n(any)}** establishment${any === 1 ? '' : 's'} (one firm can hold several, so the lines above add up to more)`);
+  lines.push('', `Counted just now from every record you may see.${base.length ? ` Also: ${base.map((c) => c.label).join('; ')}.` : ''} An ECC and a CNC are told apart by the number (ECC-…, CNC-…) or, for older numbers, the permit process.`);
+  lines.push('', 'For the scans filed in ERMS instead, ask "how many ECC files were uploaded?".');
+  const where = `each of ${held.map((c) => KIND_SHORT[c.holds] || c.holds).join(', ')}${base.length ? `; ${base.map((c) => c.label).join('; ')}` : ''}`;
+  return { answer: lines.join('\n'), total: any, numbers: null, kindName: '', where, each: Object.fromEntries(tally) };
+}
+
 async function countFor(message, { col, user, container, year, today = new Date() }) {
   if (!wantsCount(message)) return null;
   const q = await readCount(message, col);
   if (!q) return null;
+  if (q.conds.filter((c) => c.holds).length >= 2 && !TOGETHER_RE.test(message)) return countEach(message, q, { col, user, container, year });
   // The database narrows by what it can (place, permit held, NOV status, the
   // account's provinces); every condition is then tested here, and VERA's
   // permit check worked out only on the records that are left.
@@ -647,4 +695,4 @@ async function countFor(message, { col, user, container, year, today = new Date(
 
 const labelOf = (key) => FIELD.get(key)?.label || key;
 
-module.exports = { CATALOG, OPS, MAX_ROWS, PREVIEW, cleanSpec, run, catalog, draft, countFor, wantsCount, enrich, test };
+module.exports = { CATALOG, OPS, MAX_ROWS, PREVIEW, KIND_WORDS, cleanSpec, run, catalog, draft, countFor, wantsCount, isDocumentCount, enrich, test };

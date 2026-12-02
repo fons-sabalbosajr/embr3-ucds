@@ -24,3 +24,9 @@ export const deleteActivityLog = async (id) => {
   const res = await ax.delete(`${API_BASE}/dev/activity-logs/${id}`);
   return res.data;
 };
+
+/** Audit entries made by no current account: counted with dryRun (the default), removed without. */
+export const purgeNonHumanLogs = async ({ dryRun = true } = {}) => {
+  const res = await ax.post(`${API_BASE}/dev/activity-logs/purge-non-human`, { dryRun });
+  return res.data;
+};

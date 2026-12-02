@@ -33,6 +33,9 @@ const provider = require('../services/vera/provider');
 const vera = require('../services/vera/assistant');
 const veraFigures = require('../services/vera/figures');
 const veraLookup = require('../services/vera/lookup');
+const veraAccess = require('../services/vera/access');
+const veraSources = require('../services/vera/sources');
+const veraCode = require('../services/vera/codeSearch');
 const K = require('../services/vera/knowledge');
 const veraPolicy = require('../services/vera/policy');
 const veraCache = require('../services/vera/semanticCache');
@@ -98,6 +101,13 @@ async function countsFor(req, message, viewer, cfg, page = '', history = []) {
   // "How many WWDP in San Fernando?" — and "how about in 2024?" after it:
   // counted on the register and answered by rule, exact, no model call
   // (services/vera/tableBuilder countFor).
+  // "How many ECC files were uploaded?": the Document Library, by rule.
+  try {
+    const docs = await documentCountFor(user, message, history, viewer.profile);
+    if (docs) return { registerAnswer: docs.answer, text: docs.answer, asOf: new Date().toLocaleString('en-PH', { timeZone: 'Asia/Manila', dateStyle: 'medium', timeStyle: 'short' }), lookup: true };
+  } catch (err) {
+    console.warn('[VERA] document count unavailable:', err.message);
+  }
   try {
     const counted = await registerCountFor(user, message, activeYear, history);
     if (counted) return { registerAnswer: counted.answer, text: counted.answer, asOf: new Date().toLocaleString('en-PH', { timeZone: 'Asia/Manila', dateStyle: 'medium', timeStyle: 'short' }), lookup: true };
@@ -117,15 +127,35 @@ async function countsFor(req, message, viewer, cfg, page = '', history = []) {
     console.warn('[VERA] lookup unavailable:', err.message);
     return null;
   });
-  const [figures, found] = await Promise.all([counting, finding]);
-  if (!found) return figures;
+  // The person's account, Register intake, activity, sign-ins, messages (services/vera/sources).
+  const more = veraSources.blocksFor(message, viewer.profile).catch((err) => {
+    console.warn('[VERA] sources unavailable:', err.message);
+    return null;
+  });
+  // The Developer's question about how the app works or why it fails: the
+  // passages of E-Universe's own source that bear on it (services/vera/codeSearch).
+  let code = null;
+  try {
+    if (viewer.role === 'developer') {
+      // The help article that matches names the setting and screen: it steers the search.
+      const top = vera.retrieve(message, vera.contextFor(viewer, '', cfg).kb)[0]?.entry;
+      const hint = top ? `${top.question} ${(top.keywords || []).join(' ')}` : '';
+      code = veraCode.codeFor(message, { role: 'developer', hint });
+    }
+  } catch (err) {
+    console.warn('[VERA] code search unavailable:', err.message);
+  }
+  const [figures, found, extra] = await Promise.all([counting, finding, more]);
+  if (!found && !extra && !code) return figures;
+  if (!found && !extra && !figures) return { text: '', code, asOf: new Date().toLocaleString('en-PH', { timeZone: 'Asia/Manila', dateStyle: 'medium', timeStyle: 'short' }) };
   return {
-    text: [found.text, figures?.text].filter(Boolean).join('\n\n'),
+    code,
+    text: [extra, found?.text, figures?.text].filter(Boolean).join('\n\n'),
     asOf: figures?.asOf || new Date().toLocaleString('en-PH', { timeZone: 'Asia/Manila', dateStyle: 'medium', timeStyle: 'short' }),
     role: figures?.role,
     lookup: true,
     // A firm's permit file: the law sections its findings rest on.
-    ...(found.permitFiles ? { permits: found.permitFiles, lawRefs: found.lawRefs } : {}),
+    ...(found?.permitFiles ? { permits: found.permitFiles, lawRefs: found.lawRefs } : {}),
   };
 }
 
@@ -152,6 +182,9 @@ const PROVINCE_NAMES_RE = /\b(aurora|bataan|bulacan|nueva\s+ecija|pampanga|tarla
 /** A follow-up read onto the count it follows: its own years and province win, the rest carries over. */
 function followUp(message, earlier) {
   if (String(message).length > 160 || (!FOLLOW_UP_RE.test(message) && !yearsIn(message).length && !new RegExp(PROVINCE_NAMES_RE.source, 'i').test(message))) return null;
+  // "How about the files uploaded?" changes the subject to the scans filed in
+  // ERMS: the register count is not carried into it (documentCountFor answers it).
+  if (tableBuilder.isDocumentCount(message)) return null;
   let carried = earlier;
   // Years named again replace the earlier ones (two-digit ones too: "2024, 25 and 26").
   if (yearsIn(message).length) carried = carried.replace(/\b20\d{2}\b(?:\s*(?:,|and|&|-|to)\s*\d{2}\b)*/gi, ' ');
@@ -176,6 +209,68 @@ function countQuestionOf(message, history) {
 }
 
 const listYears = (ys) => (ys.length < 2 ? String(ys[0]) : `${ys.slice(0, -1).join(', ')} and ${ys[ys.length - 1]}`);
+
+// ── The scans filed in ERMS, counted by rule (2 Dec 2026) ───────────────────
+// "How many ECC files were uploaded?", or "how about the files uploaded?"
+// after a register count: the Records Document Library's records by permit
+// type, within the person's provinces — exact, and no model call.
+const ERMS_TYPES = {
+  ecc: { label: 'ECC', types: ['ecc-original', 'ecc-amended'] },
+  cnc: { label: 'CNC', types: ['cnc'] },
+  ecccnc: { label: 'ECC/CNC', types: ['ecc-original', 'ecc-amended', 'cnc'] },
+  hw: { label: 'Hazardous Waste Generator registration', types: ['hw-generator'] },
+  pto: { label: 'Permit to Operate', types: ['pto'] },
+  wwdp: { label: 'Discharge Permit', types: ['dp'] },
+  pco: { label: 'PCO accreditation', types: null }, // not a permit type the Records Unit files
+};
+const DOC_COUNT_WORD_RE = /\b(how\s+ma(?:ny|y)|number\s+of|count|total|ilan|ilang|bilang)\b/i;
+
+async function documentCountFor(user, message, history, profile) {
+  if (!profile?.areas?.records || !tableBuilder.isDocumentCount(message)) return null;
+  const asked = (Array.isArray(history) ? history : []).filter((h) => h?.role === 'user' && typeof h.content === 'string').map((h) => h.content);
+  if (asked.length && asked[asked.length - 1].trim() === String(message).trim()) asked.pop();
+  const earlier = [...asked].reverse().find((t) => tableBuilder.wantsCount(t) || DOC_COUNT_WORD_RE.test(t)) || '';
+  const isFollow = FOLLOW_UP_RE.test(message) && earlier;
+  if (!DOC_COUNT_WORD_RE.test(message) && !isFollow) return null;
+  // The permits: named in the question, else those of the count it follows.
+  const kindsIn = (t) => {
+    let ks = tableBuilder.KIND_WORDS.filter(([, re]) => re.test(t)).map(([k]) => k);
+    if (ks.includes('ecccnc')) ks = ks.filter((k) => k !== 'ecc' && k !== 'cnc');
+    return ks;
+  };
+  const kinds = kindsIn(message).length ? kindsIn(message) : isFollow ? kindsIn(earlier) : [];
+  const scope = canAccessAllYearsOf(user) ? null : userProvinceKeysOf(user);
+  const base = { ...(Array.isArray(scope) ? { 'location.province': { $in: scope } } : {}) };
+  const col = getDb().collection('erms-records');
+  const count = async (types, extra = {}) => col.countDocuments({ ...base, ...(types ? { 'permit.type': { $in: types } } : {}), ...extra });
+  const n = (x) => new Intl.NumberFormat('en-PH').format(x);
+  const lines = [`Scans filed in the ERMS Records Document Library${Array.isArray(scope) ? ' (your provinces)' : ''}:`, ''];
+  if (kinds.length) {
+    for (const k of kinds) {
+      const t = ERMS_TYPES[k];
+      if (!t?.types) {
+        lines.push(`- **${t?.label || k}**: not a permit type the Records Unit files in ERMS, so there are no uploads to count. The register's PCO numbers are in the Monitoring Plan.`);
+        continue;
+      }
+      const [records, attachments, withoutScan] = await Promise.all([
+        count(t.types, { isAttachment: { $ne: true } }),
+        count(t.types, { isAttachment: true }),
+        count(t.types, { isAttachment: { $ne: true }, $or: [{ 'document.fileName': null }, { 'document.fileName': '' }, { 'document.fileName': { $exists: false } }] }),
+      ]);
+      lines.push(`- **${t.label}**: **${n(records)}** record${records === 1 ? '' : 's'}${attachments ? ` and ${n(attachments)} attachment${attachments === 1 ? '' : 's'}` : ''}${withoutScan ? ` — ${n(withoutScan)} of the records have no scan on file yet` : ''}`);
+    }
+  } else {
+    const rows = await col.aggregate([{ $match: { ...base, isAttachment: { $ne: true } } }, { $group: { _id: '$permit.type', c: { $sum: 1 } } }, { $sort: { c: -1 } }]).toArray();
+    const labels = require('../modules/erms/services/recordService').PERMIT_TYPES;
+    const total = rows.reduce((s, r) => s + r.c, 0);
+    lines.push(`- **All records**: **${n(total)}**`);
+    for (const r of rows) lines.push(`- ${(labels.find((x) => x.code === r._id) || {}).label || r._id || 'Unspecified'}: ${n(r.c)}`);
+  }
+  lines.push('', 'Counted just now from the records you may see. A record is one filed permit; its attachments (amendments, certified copies) are counted beside it.');
+  return { answer: lines.join('\n') };
+}
+const canAccessAllYearsOf = (u) => require('../services/authorization').canAccessAllYears(u);
+const userProvinceKeysOf = (u) => require('../services/provinces').userProvinceKeys(u);
 
 /**
  * A count of the register's establishments, for an account on the Universe
@@ -244,6 +339,9 @@ function viewerFor(req, cfg) {
   const user = principalOf(req);
   if (!user) return { realm: 'staff', role: 'staff', domains: [], access: { model: false, figures: false } };
   const role = roleOf(user);
+  // Who is asking and what of E-Universe VERA may read for them — from the
+  // session only (services/vera/access).
+  const profile = veraAccess.profileOf(user, { activeYear: req.session?.activeYear || null });
   return {
     realm: 'staff',
     role: role === ROLES.DEVELOPER && cfg?.developerMode !== false ? 'developer' : role,
@@ -252,6 +350,9 @@ function viewerFor(req, cfg) {
     ermsUnits: ermsUnitsOf(user),
     // What the administrator lets this account type use (services/vera/policy).
     access: veraPolicy.accessFor(cfg, role),
+    profile,
+    identity: veraAccess.identityLines(profile),
+    who: { name: profile?.name || null, username: profile?.username || null },
   };
 }
 
@@ -372,6 +473,19 @@ async function chat(req, res) {
     if (dupe) return res.status(429).json({ success: false, code: 'duplicate', message: 'That question was just sent — one moment.' });
   } catch {
     /* ignore */
+  }
+
+  // A data question about an area, a province or a person outside this
+  // account: answered with what the account covers, before anything is read
+  // or any model is reached (services/vera/access).
+  try {
+    const denied = viewer.profile ? await veraAccess.deniedFor(message, viewer.profile) : null;
+    if (denied) {
+      log(req, 'vera:chat', { requestHash, source: 'guard', usedModel: false, page, role: viewer.role, chars: message.length, guardrail: 'access' });
+      return res.json({ success: true, answer: denied, source: 'guard', usedModel: false });
+    }
+  } catch (err) {
+    console.warn('[VERA] access check:', err.message);
   }
 
   const controller = new AbortController();
@@ -1320,11 +1434,10 @@ function announceRepair(req, register, changed, what) {
   notifier.broadcast('vera:repaired', { register });
   if (!changed) return;
   const by = principalOf(req)?.username || null;
+  // VERA's notices are the Developer's (2 Dec 2026): other accounts hear
+  // only about their own work.
   notifier.notifyLater(
-    async () =>
-      (await getDb().collection('users').find({ permission: { $in: ['developer', 'admin'] }, username: { $ne: by } }, { projection: { username: 1, domains: 1, permission: 1 } }).toArray())
-        .filter((u) => u.permission === 'developer' || domainsOf(u).includes('ucds'))
-        .map((u) => u.username),
+    async () => (await getDb().collection('users').find({ permission: 'developer', username: { $ne: by } }, { projection: { username: 1 } }).toArray()).map((u) => u.username),
     { title: 'VERA repaired the register', body: `${what}: ${changed} record(s) in ${register}${by ? `, approved by ${by}` : ''}.`, url: '/e-universe/vera-check', kind: 'vera-repaired', tag: 'vera-repaired' }
   );
 }
@@ -1437,6 +1550,9 @@ function analyzePermits(req, res) {
 }
 
 module.exports = {
+  // The counts answered by rule, for tests.
+  documentCountFor,
+  countQuestionOf,
   chatModels,
   fixesPending,
   analyzePermits,

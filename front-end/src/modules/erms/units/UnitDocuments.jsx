@@ -5,7 +5,7 @@ import { DocumentViewer } from "../../../shared/components/DocumentPanel";
 import FloatingModal from "../../../shared/components/FloatingModal";
 import { useParams, useSearchParams } from "react-router-dom";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
-import { describeApiError, exportUnitDocuments, fetchUnitDocuments } from "../api/ermsService";
+import { describeApiError, exportSelectedUnitDocuments, exportUnitDocuments, fetchUnitDocuments } from "../api/ermsService";
 import ExportButton from "../components/ExportButton";
 import UnitHeader from "../components/UnitHeader";
 import useFitHeight from "../../../shared/useFitHeight";
@@ -59,6 +59,8 @@ const UnitDocuments = () => {
   const [editing, setEditing] = useState(null);
   // The row whose scan is open in the viewer.
   const [viewingDoc, setViewingDoc] = useState(null);
+  // The rows ticked for Export selected; kept across pages until cleared.
+  const [selected, setSelected] = useState([]);
   const [fitRef, fitHeight] = useFitHeight(TABLE_RESERVE);
   const screen = useScreen();
 
@@ -243,6 +245,19 @@ const UnitDocuments = () => {
         actions={
           <>
             <Text type="secondary">{data ? `${new Intl.NumberFormat().format(data.total)} documents` : ""}</Text>
+            {selected.length > 0 && (
+              <>
+                <ExportButton
+                  type="primary"
+                  label={`Export selected (${selected.length})`}
+                  tooltip="Every field of the ticked documents, as an Excel workbook"
+                  load={() => exportSelectedUnitDocuments(unit, selected)}
+                  />
+                <Button type="link" onClick={() => setSelected([])} style={{ paddingInline: 4 }}>
+                  Clear
+                </Button>
+              </>
+            )}
             <ExportButton load={() => exportUnitDocuments(unit, query)} />
             {unitConfig?.canFile && (
               <Button type="primary" icon={<CloudUploadOutlined />} onClick={() => setFiling(true)}>
@@ -310,7 +325,7 @@ const UnitDocuments = () => {
               header that stays put. */}
           <div ref={fitRef}>
             <Table
-              rowKey="id"
+              rowKey="serialNo"
               size="small"
               bordered
               tableLayout="fixed"
@@ -319,6 +334,8 @@ const UnitDocuments = () => {
               dataSource={data?.items || []}
               onChange={onTableChange}
               onRow={(r) => ({ onDoubleClick: () => setOpenSerial(r.serialNo), style: { cursor: "pointer" } })}
+              // A tick before the serial: Export selected takes the ticked rows, on any page.
+              rowSelection={{ selectedRowKeys: selected, onChange: (keys) => setSelected(keys), preserveSelectedRowKeys: true, columnWidth: 40 }}
               // A case's attachments, inside it.
               expandable={{
                 rowExpandable: (r) => r.attachments?.length > 0,

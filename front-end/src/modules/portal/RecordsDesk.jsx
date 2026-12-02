@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Alert, Badge, Button, Card, Checkbox, DatePicker, Drawer, Empty, Form, Input, Modal, Radio, Select, Space, Switch, Table, Tabs, Tag, Tooltip, Typography } from "antd";
-import { CalendarOutlined, CheckOutlined, CloseOutlined, DownloadOutlined, FileProtectOutlined, MessageOutlined, SettingOutlined, StopOutlined } from "@ant-design/icons";
+import { BellOutlined, CalendarOutlined, CheckOutlined, CloseOutlined, DownloadOutlined, FileProtectOutlined, MessageOutlined, SettingOutlined, StopOutlined } from "@ant-design/icons";
+import { enablePush, isPushOn, pushSupport } from "../../shared/notifications/devicePush";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { message, modal } from "../../shared/feedback";
 import {
@@ -112,8 +113,12 @@ function DecideModal({ request, durations, onClose }) {
   });
 
   useEffect(() => {
-    if (request) form.setFieldsValue({ minutes: request.desiredMinutes, allPages: true, pages: "", note: "" });
+    if (request) form.setFieldsValue({ minutes: request.desiredMinutes, allPages: true, pages: "", note: "", checkIdentity: false, checkPurpose: false });
   }, [request, form]);
+  // The unit's process before access is given (server portalService.decide).
+  const checkIdentity = Form.useWatch("checkIdentity", form);
+  const checkPurpose = Form.useWatch("checkPurpose", form);
+  const checked = checkIdentity === true && checkPurpose === true;
 
   // The unit's page limit is for requesters (ERMS Settings > PDF viewing): a
   // longer document starts on "only pages 1–N", which the unit may widen.
@@ -136,12 +141,18 @@ function DecideModal({ request, durations, onClose }) {
   });
 
   const submit = async (decision) => {
+    if (decision === "declined" && String(form.getFieldValue("note") || "").trim().length < 5) {
+      form.setFields([{ name: "note", errors: ["Say why it is declined — the requester is told."] }]);
+      return;
+    }
     const values = decision === "approved" ? await form.validateFields() : form.getFieldsValue();
     decide.mutate({
       id: request.id,
       decision,
       note: values.note || null,
-      ...(decision === "approved" ? { minutes: values.minutes, allPages: values.allPages !== false, pages: values.allPages === false ? values.pages : null } : {}),
+      ...(decision === "approved"
+        ? { minutes: values.minutes, allPages: values.allPages !== false, pages: values.allPages === false ? values.pages : null, checks: { identity: values.checkIdentity === true, purpose: values.checkPurpose === true } }
+        : {}),
     });
   };
 
@@ -156,9 +167,11 @@ function DecideModal({ request, durations, onClose }) {
         <Button key="decline" danger icon={<CloseOutlined />} loading={decide.isPending && decide.variables?.decision === "declined"} onClick={() => submit("declined")}>
           Decline
         </Button>,
-        <Button key="approve" type="primary" icon={<CheckOutlined />} loading={decide.isPending && decide.variables?.decision === "approved"} onClick={() => submit("approved")}>
-          Approve
-        </Button>,
+        <Tooltip key="approve" title={checked ? "" : "Tick both checks first"}>
+          <Button type="primary" icon={<CheckOutlined />} disabled={!checked} loading={decide.isPending && decide.variables?.decision === "approved"} onClick={() => submit("approved")}>
+            Approve
+          </Button>
+        </Tooltip>,
       ]}
     >
       {request && (
@@ -175,6 +188,18 @@ function DecideModal({ request, durations, onClose }) {
             Asked for {durationLabel(request.desiredMinutes)} · in the room since {when(request.enteredAt)}
           </Paragraph>
           <Form form={form} layout="vertical" requiredMark={false}>
+            {/* The unit's process: check the person and the purpose before access is given. */}
+            <div className="portal-decide-checks" style={{ border: "1px solid var(--ant-color-border-secondary, #f0f0f0)", borderRadius: 8, padding: "8px 12px", marginBottom: 12 }}>
+              <Text strong style={{ display: "block", marginBottom: 4 }}>Before you approve</Text>
+              <Form.Item name="checkIdentity" valuePropName="checked" style={{ marginBottom: 4 }}>
+                <Checkbox>
+                  I checked who is asking — the name, designation and office{request.requesterType === "emb-employee" ? " match the EMB staff directory" : " are on the request and make sense for this document"}.
+                </Checkbox>
+              </Form.Item>
+              <Form.Item name="checkPurpose" valuePropName="checked" style={{ marginBottom: 0 }}>
+                <Checkbox>The purpose fits this document, and the time and pages below are only what it needs.</Checkbox>
+              </Form.Item>
+            </div>
             <Form.Item name="minutes" label="Valid for" rules={[{ required: true }]} extra="Counted from the moment you approve. The document closes for them when it runs out.">
               <Select options={[...new Set([...durations, request.desiredMinutes])].sort((a, b) => a - b).map((m) => ({ value: m, label: durationLabel(m) + (m === request.desiredMinutes ? " (as asked)" : "") }))} />
             </Form.Item>
@@ -204,7 +229,7 @@ function DecideModal({ request, durations, onClose }) {
                 <Input placeholder="e.g. 1-3, 5, 8-10" />
               </Form.Item>
             )}
-            <Form.Item name="note" label="Note to the requester (optional)">
+            <Form.Item name="note" label="Note to the requester" extra="Optional when approving. Required when declining: they are told why.">
               <Input.TextArea rows={2} maxLength={500} showCount />
             </Form.Item>
           </Form>
@@ -521,6 +546,56 @@ function toQuery({ q, requesterType, category, outcome, range } = {}) {
   };
 }
 
+/**
+ * Requests reach the desk at once on an open screen; with E-Universe closed
+ * only on a device that has notices on. Shown until this device has them.
+ */
+function DeskNoticesPrompt() {
+  const [state, setState] = useState("checking"); // checking | off | on | hidden
+  const [busy, setBusy] = useState(false);
+  useEffect(() => {
+    let live = true;
+    isPushOn().then((on) => live && setState(on ? "on" : "off")).catch(() => live && setState("hidden"));
+    return () => {
+      live = false;
+    };
+  }, []);
+  if (state !== "off") return null;
+  const support = pushSupport();
+  const turnOn = async () => {
+    setBusy(true);
+    try {
+      const res = await enablePush();
+      if (!res.ok) {
+        message.warning(res.reason);
+        return;
+      }
+      setState("on");
+      message.success("Requests will reach this device even with E-Universe closed.");
+    } catch (e) {
+      message.error(describeError(e, "Notices could not be turned on."));
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <Alert
+      type="warning"
+      showIcon
+      style={{ marginBottom: 16 }}
+      message="Turn on notices on this device so no request waits unseen"
+      description={
+        support.supported === false
+          ? support.reason
+          : "Right now a request reaches you only while E-Universe is open. With notices on, this PC or phone shows each request at once, even with the app closed. If nobody in the unit can be reached, E-Universe emails you."
+      }
+      action={support.supported === false ? null : <Button type="primary" icon={<BellOutlined />} loading={busy} onClick={turnOn}>Turn on</Button>}
+      closable
+      onClose={() => setState("hidden")}
+    />
+  );
+}
+
 const UNIT_DESK = { records: "Records Unit", legal: "Legal Services", laboratory: "Laboratory" };
 /** "Records Unit desk", "Legal Services desk", or — deciding for every unit — "All units". */
 const deskTitle = (sources = []) =>
@@ -741,6 +816,7 @@ export default function RecordsDesk() {
 
   return (
     <>
+    <DeskNoticesPrompt />
     {data?.settings && <RoomSettings settings={data.settings} />}
     {data?.roomState?.open === false && (
       <Alert

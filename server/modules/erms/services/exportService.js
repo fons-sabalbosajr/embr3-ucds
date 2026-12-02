@@ -51,9 +51,15 @@ function workbook(sheets) {
 }
 
 /** The Records Document Library. */
+// The rows chosen in the list ("Export selected", 2 Dec 2026): `serials`, comma
+// separated. With them the list's other filters are set aside — the person
+// chose these rows — but never the province scope or the unit.
+const serialsOf = (query) => [...new Set(String(query?.serials || '').split(',').map((s) => s.trim()).filter(Boolean))].slice(0, 1000);
+
 async function recordsWorkbook(query, allowedProvinces, { developer = false } = {}) {
   await connectToMongo();
-  const filter = recordService.buildFilter(query, allowedProvinces);
+  const chosen = serialsOf(query);
+  const filter = chosen.length ? { $and: [recordService.buildFilter({}, allowedProvinces), { serialNo: { $in: chosen } }] } : recordService.buildFilter(query, allowedProvinces);
   const docs = await getDb()
     .collection(recordService.RECORDS)
     .find(filter, { projection: { searchText: 0 } })
@@ -119,7 +125,7 @@ async function unitWorkbook(user, unitKey, query, { developer = false } = {}) {
   const typeLabel = Object.fromEntries((unitCfg?.docTypes || []).map((t) => [t.code, t.label]));
   const docs = await getDb()
     .collection(units.COLLECTION)
-    .find(units.listFilter(unit, query), { projection: { searchText: 0 } })
+    .find(serialsOf(query).length ? { $and: [units.listFilter(unit, {}), { serialNo: { $in: serialsOf(query) } }] } : units.listFilter(unit, query), { projection: { searchText: 0 } })
     .sort({ createdAt: -1, _id: -1 })
     .limit(MAX_ROWS)
     .toArray();

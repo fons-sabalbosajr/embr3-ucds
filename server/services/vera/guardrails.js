@@ -105,6 +105,9 @@ const SECRET_SHAPES = [
 const LABELLED_SECRET_RE = /\b(password|passwd|pwd|passphrase|api[_\s-]?key|secret|token|otp)(\s*[=:]\s*)(?=[^\s,;'"`]*\d)([^\s,;'"`]{6,})/gi;
 
 const EMAIL_RE = /[\w.+-]+@[\w-]+(?:\.[\w-]+)+/g;
+// A fenced code block, and a path into the source ("server/services/x.js:12").
+const CODE_FENCE_RE = /```[\s\S]*?```/g;
+const SOURCE_PATH_RE = /`?\b(?:server|front-end|src|modules|services|controllers|routes|middleware|shared|config)\/[\w./-]+\.(?:jsx?|mjs|cjs|sql|json)(?::\d+(?:-\d+)?)?`?/g;
 
 // Lines of VERA's own system prompt (assistant.buildSystemPrompt). An answer
 // carrying two of them is reciting the instructions.
@@ -117,6 +120,8 @@ const PROMPT_MARKERS = [
   /PORTAL FIGURES \(as of/,
   /YOU HAVE NO DATA ACCESS/,
   /Answer ONLY from the KNOWLEDGE below/,
+  /WHO IS ASKING —/,
+  /^\s*ACCESS RULES:\s*$/m,
 ];
 
 const recitesPrompt = (text) => PROMPT_MARKERS.filter((re) => re.test(text)).length >= 2;
@@ -149,6 +154,15 @@ function screenOutput(text, ctx = {}) {
   if (ctx.realm === 'public') {
     const allowed = `${ctx.support || ''} ${ctx.website || ''}`.toLowerCase();
     cut(EMAIL_RE, (email) => (allowed.includes(String(email).toLowerCase()) ? email : REDACTED));
+  }
+  // The inside of the system is the Developer's (2 Dec 2026): for anyone
+  // else, a code block or a source file path in an answer is taken out, even
+  // if the model wrote one.
+  // (Chat answers only — they carry the asker's role; the other model calls
+  // screened in provider.js return data, sometimes fenced, and have none.)
+  if (ctx.role && ctx.role !== 'developer') {
+    cut(CODE_FENCE_RE, '(technical detail left out — ask the Developer)');
+    cut(SOURCE_PATH_RE, '(a part of the system)');
   }
   return { text: out, leaked: false, redactions };
 }

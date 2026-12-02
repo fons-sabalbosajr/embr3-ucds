@@ -145,10 +145,29 @@ async function readsSql(category) {
 
 const likeText = (v) => `%${String(v).replace(/[[%_]/g, '[$&]').slice(0, 100)}%`;
 
-/** The WHERE clause and parameters for a tab's filters. */
-function where(category, { q, username, start, end, outcome } = {}) {
+/** `IN (@h0, @h1, …)` over a list of usernames, with its parameters. */
+function usernameList(names, prefix = 'h') {
+  const params = {};
+  const marks = (names || []).slice(0, 2000).map((n, i) => {
+    params[`${prefix}${i}`] = [euSql.sql.NVarChar(128), String(n)];
+    return `@${prefix}${i}`;
+  });
+  return { list: marks.join(', '), params };
+}
+
+/** The WHERE clause and parameters for a tab's filters; `humans` keeps people's entries only. */
+function where(category, { q, username, start, end, outcome, humans } = {}) {
   const params = {};
   const and = [];
+  if (Array.isArray(humans)) {
+    if (!humans.length) {
+      and.push('1 = 0');
+    } else {
+      const h = usernameList(humans);
+      Object.assign(params, h.params);
+      and.push(`username IN (${h.list})`);
+    }
+  }
   if (category) {
     params.category = [euSql.sql.VarChar(16), category];
     and.push('category = @category');
@@ -191,14 +210,41 @@ async function list(category, { page = 1, pageSize = 50, ...criteria } = {}) {
   return { total: Number(count.recordset[0].n), items: rows.recordset.map(present) };
 }
 
-/** Entries per category: all time and in the last seven days. */
-async function summary(now = new Date()) {
+/** Entries per category: all time and in the last seven days (people's only, given `humans`). */
+async function summary(now = new Date(), humans = null) {
   await sqlWriter().flush();
+  const { sqlWhere, params } = where(null, { humans });
   const r = await euSql.query(
-    `SELECT category, COUNT_BIG(*) AS total, SUM(CASE WHEN occurred_at >= @week THEN 1 ELSE 0 END) AS week FROM ${TABLE} GROUP BY category`,
-    { week: [euSql.sql.DateTime2(3), new Date(now.getTime() - 7 * 86400000)] }
+    `SELECT category, COUNT_BIG(*) AS total, SUM(CASE WHEN occurred_at >= @week THEN 1 ELSE 0 END) AS week FROM ${TABLE} ${sqlWhere} GROUP BY category`,
+    { ...params, week: [euSql.sql.DateTime2(3), new Date(now.getTime() - 7 * 86400000)] }
   );
   return Object.fromEntries(r.recordset.map((x) => [x.category, { total: Number(x.total), week: Number(x.week) }]));
+}
+
+/**
+ * Entries in eu.activity_log made by no current account: counted per
+ * category and actor, and deleted unless `dryRun`. Null when SQL Server is
+ * not configured.
+ */
+async function purgeNonHuman(humans, { dryRun = true } = {}) {
+  if (!(await euSql.isConfigured())) return null;
+  if (!Array.isArray(humans) || !humans.length) throw new Error('No accounts given.');
+  await sqlWriter().flush();
+  const h = usernameList(humans);
+  const cond = `(username IS NULL OR username NOT IN (${h.list}))`;
+  const [byTab, byActor] = await Promise.all([
+    euSql.query(`SELECT category, COUNT_BIG(*) AS n FROM ${TABLE} WHERE ${cond} GROUP BY category`, h.params),
+    euSql.query(`SELECT TOP 100 username, COUNT_BIG(*) AS n FROM ${TABLE} WHERE ${cond} GROUP BY username ORDER BY n DESC`, h.params),
+  ]);
+  const tabs = Object.fromEntries(byTab.recordset.map((x) => [x.category, Number(x.n)]));
+  const out = {
+    total: Object.values(tabs).reduce((a, b) => a + b, 0),
+    byTab: tabs,
+    byActor: byActor.recordset.map((x) => ({ username: x.username ?? null, entries: Number(x.n) })),
+    removed: 0,
+  };
+  if (!dryRun) out.removed = (await euSql.query(`DELETE FROM ${TABLE} WHERE ${cond}`, h.params)).rowsAffected[0] || 0;
+  return out;
 }
 
 const sqlIdOf = (id) => {
@@ -232,4 +278,4 @@ async function remove(id) {
   return null;
 }
 
-module.exports = { COLLECTION, STORE, TABLE, SQL_CATEGORIES, categoryOf, toRow, present, record, readsSql, where, list, summary, updateNote, remove, sqlIdOf, COLUMNS };
+module.exports = { COLLECTION, STORE, TABLE, SQL_CATEGORIES, categoryOf, toRow, present, record, readsSql, where, list, summary, purgeNonHuman, updateNote, remove, sqlIdOf, COLUMNS };

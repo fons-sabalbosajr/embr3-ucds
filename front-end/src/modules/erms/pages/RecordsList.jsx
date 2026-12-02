@@ -23,6 +23,7 @@ import {
   PROVINCE_LABEL,
   describeApiError,
   exportRecords,
+  exportSelectedRecords,
   fetchFilterOptions,
   fetchRecords,
 } from "../api/ermsService";
@@ -104,6 +105,8 @@ const RecordsList = () => {
   const [editing, setEditing] = useState(null);
   // The row whose scan is open in the viewer.
   const [viewingDoc, setViewingDoc] = useState(null);
+  // The rows ticked for Export selected; kept across pages until cleared.
+  const [selected, setSelected] = useState([]);
   // A colleague's edit, or a record put right elsewhere, shows here at once.
   useRecordsLive();
   const [fitRef, fitHeight, fitWidth] = useFitHeight(TABLE_RESERVE);
@@ -327,6 +330,19 @@ const RecordsList = () => {
           <Typography.Text type="secondary">
             {data ? `${new Intl.NumberFormat().format(data.total)} records` : ""}
           </Typography.Text>
+          {selected.length > 0 && (
+            <>
+              <ExportButton
+                type="primary"
+                label={`Export selected (${selected.length})`}
+                tooltip="Every field of the ticked records, as an Excel workbook"
+                load={() => exportSelectedRecords(selected)}
+                />
+              <Button type="link" onClick={() => setSelected([])} style={{ paddingInline: 4 }}>
+                Clear
+              </Button>
+            </>
+          )}
           <ExportButton load={() => exportRecords(query)} />
           {/* Offered only where the account may actually write. */}
           {(options?.writableProvinces === null ||
@@ -448,6 +464,8 @@ const RecordsList = () => {
           dataSource={data?.items || []}
           onChange={onTableChange}
           onRow={(r) => ({ onDoubleClick: () => setOpenSerial(r.serialNo), style: { cursor: "pointer" } })}
+          // A tick before the serial: Export selected takes the ticked rows, on any page.
+          rowSelection={{ selectedRowKeys: selected, onChange: (keys) => setSelected(keys), preserveSelectedRowKeys: true, columnWidth: 40 }}
           // A record's attachments, inside it — not rows of their own.
           expandable={{
             rowExpandable: (r) => r.attachments?.length > 0,

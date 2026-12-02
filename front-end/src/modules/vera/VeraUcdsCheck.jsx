@@ -1,6 +1,8 @@
-import { useMemo, useState } from "react";
-import { Alert, Button, Card, Col, Collapse, Empty, Popconfirm, Row, Segmented, Space, Statistic, Switch, Table, Tag, Tooltip, Typography } from "antd";
-import { CheckOutlined, ReloadOutlined, RobotOutlined, ToolOutlined, UndoOutlined } from "@ant-design/icons";
+import { lazy, Suspense, useMemo, useState } from "react";
+import { Alert, Button, Card, Col, Collapse, Empty, Modal, Popconfirm, Row, Segmented, Space, Statistic, Switch, Table, Tag, Tooltip, Typography } from "antd";
+import { CheckOutlined, EditOutlined, ReloadOutlined, RobotOutlined, ToolOutlined, UndoOutlined } from "@ant-design/icons";
+import { fetchCurrentUser } from "../../api/universeService";
+import { useTheme } from "../../theme/ThemeProvider";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import dayjs from "dayjs";
 import { message } from "../../shared/feedback";
@@ -25,12 +27,30 @@ const errorText = (e, fallback) => e?.response?.data?.message || fallback;
 const SEVERITY_COLOR = { high: "red", medium: "gold", low: "default" };
 const SEVERITY_LABEL = { high: "Serious", medium: "To watch", low: "Entry" };
 const KEY = ["vera", "ucds-check"];
+// The tab a group's fix is made on: General Information for a missing title
+// or city and the coordinates; Clearances and Permits for the permit findings.
+const FIX_TAB = { missing: "1", "outside-region": "1" };
+// Fetched when a fix is opened: the record dialog brings the register's forms.
+const ProvinceModal = lazy(() => import("../ucds/province/ProvinceModal"));
 
 const VeraUcdsCheck = ({ year }) => {
   const queryClient = useQueryClient();
   const [field, setField] = useState("all");
   const [certainOnly, setCertainOnly] = useState(false);
   const [selected, setSelected] = useState([]);
+  // The firm open to fix, and the firms saved since the check.
+  const [fixing, setFixing] = useState(null);
+  const [edited, setEdited] = useState(() => new Set());
+  const { isDark } = useTheme();
+  // Who is fixing: the province edit rights come from the account (as on the province screens).
+  const { data: me } = useQuery({
+    queryKey: ["current-user", "vera-check"],
+    queryFn: async () => {
+      const d = await fetchCurrentUser();
+      return { username: d.user?.username, role: d.role, provinceStringPermissions: d.provinceAccess || {} };
+    },
+    staleTime: 5 * 60 * 1000,
+  });
 
   const { data, isLoading, error } = useQuery({ queryKey: [...KEY, year], queryFn: getUcdsCheck });
   const report = data?.current || null;
@@ -144,6 +164,28 @@ const VeraUcdsCheck = ({ year }) => {
         ),
     },
   ];
+
+  // The quick fix (2 Dec 2026): the firm opens over the check, on the tab
+  // that holds what VERA saw, already editing where the account may edit
+  // its province. Saved, the row is marked edited; the next check confirms it.
+  const fixColumn = (groupKey) => ({
+    title: "",
+    key: "fix",
+    width: 96,
+    align: "center",
+    render: (_, x) =>
+      edited.has(x.sort_key) ? (
+        <Tooltip title="Saved. Run the check again to confirm it is settled.">
+          <Tag color="green" icon={<CheckOutlined />} style={{ marginInlineEnd: 0 }}>Edited</Tag>
+        </Tooltip>
+      ) : (
+        <Tooltip title={FIX_TAB[groupKey] === "1" ? "Open the firm's General Information to correct it" : "Open the firm's Clearances and Permits to correct it"}>
+          <Button size="small" type="primary" ghost icon={<EditOutlined />} disabled={!x.sort_key} onClick={() => setFixing({ sort_key: x.sort_key, tab: FIX_TAB[groupKey] || "3" })}>
+            Fix
+          </Button>
+        </Tooltip>
+      ),
+  });
 
   const reviewColumns = [
     { title: "Serial", dataIndex: "sort_key", width: 130, render: (v) => <Text code>{v}</Text> },
@@ -297,7 +339,7 @@ const VeraUcdsCheck = ({ year }) => {
       </Card>
 
       {report?.review?.length > 0 && (
-        <Card size="small" title="For you to review" extra={<Text type="secondary" style={{ fontSize: 12 }}>VERA does not change these — open the firm in its province.</Text>}>
+        <Card size="small" title="For you to review" extra={<Text type="secondary" style={{ fontSize: 12 }}>VERA does not change these — press Fix to correct a firm here.</Text>}>
           <Collapse
             items={report.review.map((r) => ({
               key: r.key,
@@ -321,13 +363,34 @@ const VeraUcdsCheck = ({ year }) => {
                       {r.law} — the enacted text, in VERA&rsquo;s law library. Open a firm&rsquo;s Clearances and Permits tab to read each section.
                     </Text>
                   )}
-                  <Table size="small" rowKey={(x, i) => `${x.sort_key}-${i}`} columns={reviewColumns} dataSource={r.samples} pagination={{ pageSize: 10 }} tableLayout="fixed" />
+                  <Table size="small" rowKey={(x, i) => `${x.sort_key}-${i}`} columns={[...reviewColumns, fixColumn(r.key)]} dataSource={r.samples} pagination={{ pageSize: 10 }} tableLayout="fixed" />
                 </Space>
               ),
             }))}
           />
         </Card>
       )}
+
+      {/* The firm, to fix what VERA saw. */}
+      <Modal open={Boolean(fixing)} onCancel={() => setFixing(null)} footer={null} width={1100} destroyOnHidden title={<Space><EditOutlined />Fix {fixing?.sort_key}</Space>}>
+        {fixing && (
+          <Suspense fallback={null}>
+            <ProvinceModal
+              visible
+              record={{ sort_key: fixing.sort_key }}
+              currentUser={me}
+              theme={isDark ? "dark" : "light"}
+              initialTab={fixing.tab}
+              startEditing
+              onClose={() => setFixing(null)}
+              handleReload={async () => {
+                setEdited((s) => new Set(s).add(fixing.sort_key));
+                setFixing(null);
+              }}
+            />
+          </Suspense>
+        )}
+      </Modal>
     </Space>
   );
 };

@@ -133,6 +133,8 @@ router.patch(
       allPages: z.boolean().optional(),
       pages: z.string().trim().max(400).optional().nullable(),
       note,
+      // The unit's checks before access (portalService.decide).
+      checks: z.object({ identity: z.boolean().optional(), purpose: z.boolean().optional() }).optional(),
     })
   ),
   ctrl.decide

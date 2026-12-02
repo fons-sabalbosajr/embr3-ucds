@@ -29,6 +29,21 @@ const unpaged = ({ page, pageSize, ...rest } = {}) => rest; // eslint-disable-li
 export const exportRecords = (params) => download("/records/export", unpaged(params));
 export const exportUnitDocuments = (unit, params) => download(`/units/${unit}/documents/export`, unpaged(params));
 
+// Export selected (2 Dec 2026): the rows ticked in the list, every field, as
+// the export above — sent in the body, as hundreds of serials do not fit a URL.
+const downloadPosted = async (path, body) => {
+  const res = await client.post(path, body, { responseType: "blob", timeout: 5 * 60 * 1000 });
+  const disposition = res.headers["content-disposition"] || "";
+  return {
+    blob: res.data,
+    fileName: (/filename="([^"]+)"/.exec(disposition)?.[1] || "ERMS-export.xlsx").replace(/\.xlsx$/, "-selected.xlsx"),
+    rows: Number(res.headers["x-export-rows"]) || 0,
+    truncated: false,
+  };
+};
+export const exportSelectedRecords = (serials) => downloadPosted("/records/export", { serials: serials.join(",") });
+export const exportSelectedUnitDocuments = (unit, serials) => downloadPosted(`/units/${unit}/documents/export`, { serials: serials.join(",") });
+
 // The Records reports (server: reportService).
 export const fetchReports = async () => (await client.get("/reports")).data.reports;
 export const fetchReport = async (key) => (await client.get(`/reports/${key}`)).data;

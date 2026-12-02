@@ -41,6 +41,26 @@ function notFound(req, res, next) {
  */
 // eslint-disable-next-line no-unused-vars -- Express identifies the terminal
 // handler by arity; `next` must stay in the signature.
+// The last server errors since this process started, for VERA's problem
+// check (services/vera/diagnostics) — the Developer's alone. In memory only,
+// bounded; the message and where it was thrown, never the request body.
+const RECENT_MAX = 50;
+const recent = [];
+function remember(req, status, err) {
+  const frame = String(err?.stack || '').split('\n').slice(1).map((l) => l.trim()).find((l) => /[\\/](server|modules|services|controllers|routes|shared|middleware)[\\/]/.test(l) && !/node_modules/.test(l));
+  recent.unshift({
+    at: new Date(),
+    method: req.method,
+    path: String(req.path || '').replace(/\/[a-f\d]{24}(?=\/|$)/gi, '/…').slice(0, 200),
+    status,
+    code: err?.code || null,
+    message: String(err?.message || '').slice(0, 300),
+    where: frame ? frame.replace(/^at\s+/, '').replace(/.*[\\/](server[\\/].*)$/, '$1').slice(0, 200) : null,
+  });
+  if (recent.length > RECENT_MAX) recent.length = RECENT_MAX;
+}
+const recentErrors = () => recent.slice();
+
 function errorHandler(err, req, res, next) {
   const status = Number(err?.status) || 500;
   const isExpected = status < 500;
@@ -49,6 +69,7 @@ function errorHandler(err, req, res, next) {
     console.warn(`${req.method} ${req.path} -> ${status}: ${err.message}`);
   } else {
     console.error(`${req.method} ${req.path} -> ${status}:`, err);
+    remember(req, status, err);
   }
 
   if (res.headersSent) return next(err);
@@ -67,4 +88,5 @@ module.exports = {
   conflict,
   notFound,
   errorHandler,
+  recentErrors,
 };

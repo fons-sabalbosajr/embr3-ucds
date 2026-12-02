@@ -623,15 +623,42 @@ async function getOnlineUsers(req, res) {
           .reverse()
           .map((u) => [u.name, u.avatar || null])
       );
-      return onlineUsers.map((user) => ({
-        userId: user.userId,
-        userName: user.userName,
-        name: user.name,
-        isLoggedIn: user.isLoggedIn,
-        loginTime: user.loginTime,
-        logoutTime: user.logoutTime,
-        avatar: avatars.get(user.name) ?? null,
-      }));
+      // What each person is, for the dashboard's Online users card (2 Dec 2026):
+      // account type, ERMS unit, division. Nothing else of the account.
+      const { roleOf, ROLE_LABELS, ermsUnitOf } = require('../services/authorization');
+      // login-status stores `username` (older entries `userName`).
+      const handleOf = (u) => u.username || u.userName || null;
+      const accounts = new Map(
+        (await collections.users.find({ username: { $in: onlineUsers.map(handleOf).filter(Boolean) } }, { projection: { username: 1, permission: 1, ermsUnit: 1, division: 1 } }).toArray()).map((u) => [
+          u.username,
+          { role: roleOf(u), roleLabel: ROLE_LABELS[roleOf(u)] || null, unit: ermsUnitOf(u), division: u.division || null },
+        ])
+      );
+      const seen = new Set();
+      // A photo whose file is gone shows initials, not a broken image.
+      const uploads = require('path').join(__dirname, '..');
+      const photo = (p) => (typeof p === 'string' && p.startsWith('/uploads/') && require('fs').existsSync(require('path').join(uploads, p)) ? p : null);
+      // Active now: an E-Universe tab of theirs is open (services/notifier liveOf).
+      const notifier = require('../services/notifier');
+      return onlineUsers
+        // An entry whose account is gone (old test and diagnostic runs left
+        // dozens marked "signed in" for good) is not a person who can be online;
+        // one entry per account.
+        .filter((user) => accounts.has(handleOf(user)) && !seen.has(handleOf(user)) && seen.add(handleOf(user)))
+        .map((user) => ({
+          userId: user.userId,
+          userName: handleOf(user),
+          name: user.name,
+          isLoggedIn: user.isLoggedIn,
+          loginTime: user.loginTime,
+          logoutTime: user.logoutTime,
+          avatar: photo(avatars.get(user.name)),
+          ...accounts.get(handleOf(user)),
+          ...(() => {
+            const live = notifier.liveOf(handleOf(user));
+            return { active: live.active, lastSeen: live.lastSeen };
+          })(),
+        }));
     });
     return res.status(200).json({ onlineUsers: formattedOnlineUsers });
   } catch (error) {

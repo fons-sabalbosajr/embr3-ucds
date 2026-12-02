@@ -64,7 +64,8 @@ self.addEventListener("push", (event) => {
         icon: "/notice-icon.png",
         badge: "/notice-badge.png",
         data: { url: notice.url || "/e-universe/home", to: notice.to || null, shared: Boolean(notice.shared) },
-        requireInteraction: notice.kind === "document-request",
+        // Someone is waiting on these: they stay until they are acted on.
+        requireInteraction: ["document-request", "portal-request", "portal-reminder"].includes(notice.kind),
       });
     })
   );

@@ -134,7 +134,6 @@ export const pageKeyFromPath = (pathname) => {
     [/\/settings\/ucds/, "settings-ucds"],
     [/\/admin\/users/, "admin-users"],
     [/\/admin\/sign-in-history/, "admin-sign-in-history"],
-    [/\/admin\/org-units/, "admin-org-units"],
     [/\/admin\/register/, "admin-register"],
     [/\/admin\/system/, "admin-system"],
     [/\/admin\/erms-config/, "admin-erms-config"],

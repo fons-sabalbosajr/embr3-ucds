@@ -351,13 +351,71 @@ function tellRequester(doc, notice) {
 const docLabel = (doc) => [doc.permitNumber || doc.serialNo, doc.projectTitle].filter(Boolean).join(' — ');
 const minutesLabel = (m) => (m % 1440 === 0 ? `${m / 1440} day${m === 1440 ? '' : 's'}` : m % 60 === 0 ? `${m / 60} hour${m === 60 ? '' : 's'}` : `${m} minutes`);
 
-function tellDeciders(doc) {
-  notifier.notifyLater(() => deciders(sourceOf(doc)), {
-    kind: 'portal-request',
-    tag: `portal-${doc._id}`,
-    title: 'Document Portal request',
-    body: `${doc.requesterName} (${doc.designation}) asks to view ${docLabel(doc)} for ${minutesLabel(doc.desiredMinutes)}. “${String(doc.purpose).slice(0, 120)}”`,
-    url: DESK_URL,
+// ── Telling the unit, so no request waits unseen (2 Dec 2026) ──────────────
+//
+// A request is told to the unit's deciders at once — on every screen they
+// have open and on every device with notices on (services/notifier). Then:
+//
+//   - when none of them can be reached that moment (no E-Universe open, no
+//     device notices), by email to their addresses — once per request;
+//   - a reminder when it has waited REMIND_AFTER_MS undecided, and a last
+//     one FINAL_BEFORE_MS before its seat is given back (sweepNow).
+//
+// The email says who asks for which document, never anything from the
+// document itself.
+
+const REMIND_AFTER_MS = 20 * 60 * 1000;
+const FINAL_BEFORE_MS = 2 * 60 * 60 * 1000;
+
+const NOTICE = {
+  new: (doc) => ({ title: 'Document Portal request', lead: `${doc.requesterName} (${doc.designation}) asks to view` }),
+  reminder: (doc) => ({ title: 'Still waiting: Document Portal request', lead: `${doc.requesterName} (${doc.designation}) is still waiting to view` }),
+  final: (doc) => ({ title: 'Last call: Document Portal request', lead: `Decide before ${new Date(doc.pendingUntil).toLocaleString('en-PH', { timeZone: 'Asia/Manila', timeStyle: 'short', dateStyle: 'medium' })} or the seat is given back — ${doc.requesterName} (${doc.designation}) asks to view` }),
+};
+
+async function emailDeciders(doc, usernames, n) {
+  const mailer = require('../../../services/mailer');
+  if (!mailer.isConfigured() || !usernames.length) return false;
+  await connectToMongo();
+  const people = await getDb().collection('users').find({ username: { $in: usernames }, email: { $type: 'string', $ne: '' } }, { projection: { email: 1 } }).toArray();
+  const to = [...new Set(people.map((u) => u.email).filter((e) => /@/.test(e)))];
+  if (!to.length) return false;
+  const link = `${mailer.publicOrigin()}${DESK_URL}`;
+  const text = [
+    `${n.lead} ${docLabel(doc)} for ${minutesLabel(doc.desiredMinutes)}.`,
+    `Purpose: ${String(doc.purpose || '').slice(0, 300)}`,
+    '',
+    `Decide on it in E-Universe › Document Portal requests: ${link}`,
+    `If nobody decides by ${new Date(doc.pendingUntil).toLocaleString('en-PH', { timeZone: 'Asia/Manila' })}, the seat goes to the next person.`,
+  ].join('\n');
+  return mailer.send({ to: to.join(', '), subject: `E-Universe: ${n.title}`, text });
+}
+
+/**
+ * Tell the unit's deciders about a request (`stage`: new, reminder, final),
+ * and email them when no one can be reached on a screen or device.
+ */
+function tellDeciders(doc, stage = 'new') {
+  const n = (NOTICE[stage] || NOTICE.new)(doc);
+  setImmediate(async () => {
+    try {
+      const people = await deciders(sourceOf(doc));
+      await notifier.notify(people, {
+        kind: stage === 'new' ? 'portal-request' : 'portal-reminder',
+        tag: `portal-${doc._id}`,
+        title: n.title,
+        body: `${n.lead} ${docLabel(doc)} for ${minutesLabel(doc.desiredMinutes)}. “${String(doc.purpose).slice(0, 120)}”`,
+        url: DESK_URL,
+      });
+      const reach = await notifier.reachOf(people);
+      // Nobody will see it on a screen: email — once per request, or for the last call.
+      if (!reach.reachable.length && (stage === 'final' || !doc.emailedAt)) {
+        const sent = await emailDeciders(doc, people, n);
+        if (sent) await collection().updateOne({ _id: doc._id }, { $set: { emailedAt: new Date() } });
+      }
+    } catch (err) {
+      console.warn('[portal] telling the unit:', err.message);
+    }
   });
 }
 
@@ -457,8 +515,20 @@ async function sweepNow(now = new Date()) {
     tellRequester(doc, { status: 'lapsed', title: 'Your request lapsed', body: `${capital(UNIT_NAME[sourceOf(doc)])} did not decide on ${docLabel(doc)} within a day, so your seat went to the next person. You may ask again.` });
   }
 
+  // Requests waiting undecided: a reminder after REMIND_AFTER_MS, and a last
+  // call FINAL_BEFORE_MS before the seat is given back. Each once, claimed
+  // atomically so two sweeps never send it twice.
+  const remind = async (filter, field, stage) => {
+    for (const doc of await collection().find(filter).limit(50).toArray()) {
+      const res = await collection().updateOne({ _id: doc._id, status: 'pending', [field]: { $exists: false } }, { $set: { [field]: now } });
+      if (res.modifiedCount) tellDeciders(doc, stage);
+    }
+  };
+  await remind({ status: 'pending', enteredAt: { $lte: new Date(now.getTime() - REMIND_AFTER_MS) }, 'reminded.first': { $exists: false } }, 'reminded.first', 'reminder');
+  await remind({ status: 'pending', pendingUntil: { $lte: new Date(now.getTime() + FINAL_BEFORE_MS), $gt: now }, 'reminded.final': { $exists: false } }, 'reminded.final', 'final');
+
   // Seat the line, oldest first, while there is room.
-  let free = CAPACITY - (await collection().countDocuments({ status: { $in: SEATED } }));
+  let free = CAPACITY -(await collection().countDocuments({ status: { $in: SEATED } }));
   while (free > 0) {
     const seatedAt = new Date();
     const res = await collection().findOneAndUpdate(
@@ -830,9 +900,20 @@ const inReach = (sources) => ({ $or: [{ source: { $in: sources } }, ...(sources.
  * Approve (for a period, all pages or a list) or decline. Records Unit only.
  * The period runs from now, computed here.
  */
-async function decide(id, user, { decision, minutes, allPages, pages, note } = {}) {
+// The unit's process before access is given (2 Dec 2026): who is asking is
+// checked against the request (name, designation, office), and the purpose
+// fits the document. A decline always says why — the requester is told.
+const DECISION_CHECKS = ['identity', 'purpose'];
+
+async function decide(id, user, { decision, minutes, allPages, pages, note, checks } = {}) {
   const sources = requireDecider(user);
   if (!['approved', 'declined'].includes(decision)) throw badRequest('Decision must be approved or declined.');
+  if (decision === 'approved' && !DECISION_CHECKS.every((k) => checks?.[k] === true)) {
+    throw badRequest('Before approving, confirm that you checked who is asking and that the purpose fits the document.', 'CHECKS_REQUIRED');
+  }
+  if (decision === 'declined' && String(note || '').trim().length < 5) {
+    throw badRequest('Say why it is declined: the requester is told.', 'REASON_REQUIRED');
+  }
   const _id = byId(id);
   let pageRule = null;
   let granted = null;
@@ -851,6 +932,8 @@ async function decide(id, user, { decision, minutes, allPages, pages, note } = {
       decidedBy: account(user),
       decidedAt: now,
       decisionNote: String(note || '').trim().slice(0, 500) || null,
+      // What the decider confirmed, kept with the decision.
+      ...(decision === 'approved' ? { decisionChecks: Object.fromEntries(DECISION_CHECKS.map((k) => [k, true])) } : {}),
     };
     const update = { $set: set };
     if (decision === 'approved') {

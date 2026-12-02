@@ -1,7 +1,7 @@
 import { Empty } from "antd";
 import { Bar, Column, Pie } from "@ant-design/plots";
 import useScreen from "../../useScreen";
-import { CATEGORICAL } from "./palette";
+import { CATEGORICAL, EXTENDED, provinceSlot } from "./palette";
 
 // ---------------------------------------------------------------------------
 // The ERMS dashboards' charts (@ant-design/plots), shared by the Records,
@@ -78,10 +78,32 @@ export const DonutChart = ({ rows, total, dark, height: asked = 260 }) => {
 };
 
 /** Horizontal bars, largest first. `rows`: [{ label, count }]. */
-export const MagnitudeBars = ({ rows, color, dark, height: asked = 260, name = "Documents" }) => {
+/**
+ * Bars by size, largest first. One hue (`color`) by default; with
+ * `colorBy="category"` each bar takes its own colour from the data (2 Dec
+ * 2026): a category keeps the colour of its place in `rows` as given — the
+ * fixed order, not the sorted one, so a permit is the same colour however the
+ * counts move — and a province keeps its own colour on every chart.
+ */
+export const MagnitudeBars = ({ rows, color, dark, height: asked = 260, name = "Documents", colorBy = null }) => {
   const height = useHeight(asked);
   if (!rows?.length) return <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="Nothing filed yet" />;
-  const data = [...rows].map((r) => ({ label: r.label, count: r.count })).sort((a, b) => b.count - a.count);
+  const data = [...rows].map((r, slot) => ({ label: r.label, count: r.count, slot })).sort((a, b) => b.count - a.count);
+  const palette = EXTENDED[dark ? "dark" : "light"];
+  // Colours given in the rows' own order: provinces their fixed places, any
+  // other category the next place — after the provinces' seven when the
+  // chart has provinces, from the first otherwise.
+  const byCategory = colorBy === "category";
+  const colorOf = new Map();
+  if (byCategory) {
+    const hasProvinces = rows.some((r) => provinceSlot(r.label) !== undefined);
+    let next = hasProvinces ? 7 : 0;
+    for (const r of rows) {
+      const p = provinceSlot(r.label);
+      colorOf.set(r.label, palette[(p !== undefined ? p : next++) % palette.length]);
+    }
+  }
+  const range = byCategory ? data.map((d) => colorOf.get(d.label)) : null;
   return (
     <Bar
       data={data}
@@ -89,7 +111,8 @@ export const MagnitudeBars = ({ rows, color, dark, height: asked = 260, name = "
       yField="count"
       height={height}
       theme={dark ? "classicDark" : "classic"}
-      style={{ fill: color, radiusTopRight: 4, radiusBottomRight: 4, maxWidth: 22 }}
+      {...(byCategory ? { colorField: "label", scale: { color: { domain: data.map((d) => d.label), range } }, legend: false } : {})}
+      style={{ ...(byCategory ? {} : { fill: color }), radiusTopRight: 4, radiusBottomRight: 4, maxWidth: 22 }}
       axis={{ x: nameAxis, y: { title: false, grid: true, labelFormatter: (v) => fmt(v), labelFontSize: 11 } }}
       tooltip={{ title: (d) => d.label, items: [{ field: "count", name, valueFormatter: (v) => fmt(v) }] }}
       animate={false}

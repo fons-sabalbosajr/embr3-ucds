@@ -10,7 +10,7 @@ import { describeApiError } from "../api/ermsService";
 // screen. `load` fetches the workbook ({ blob, fileName, rows, truncated }).
 // ---------------------------------------------------------------------------
 
-const ExportButton = ({ load, label = "Export to Excel" }) => {
+const ExportButton = ({ load, label = "Export to Excel", tooltip = "Every field of the documents in the list as filtered, as an Excel workbook", type, disabled = false }) => {
   const [busy, setBusy] = useState(false);
   const run = async () => {
     setBusy(true);
@@ -32,8 +32,8 @@ const ExportButton = ({ load, label = "Export to Excel" }) => {
     }
   };
   return (
-    <Tooltip title="Every field of the documents in the list as filtered, as an Excel workbook">
-      <Button icon={<FileExcelOutlined />} loading={busy} onClick={run}>
+    <Tooltip title={tooltip}>
+      <Button icon={<FileExcelOutlined />} loading={busy} onClick={run} type={type} disabled={disabled}>
         {label}
       </Button>
     </Tooltip>

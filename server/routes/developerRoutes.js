@@ -33,4 +33,27 @@ router.get('/api/dev/activity-logs', developerOnly, listActivityLogs);
 router.put('/api/dev/activity-logs/:id', developerOnly, updateActivityLog);
 router.delete('/api/dev/activity-logs/:id', developerOnly, deleteActivityLog);
 
+// Entries made by no current account — test runs, probes, scripts, "system"
+// (services/auditLog.purgeNonHuman). { dryRun: true } counts them only; the
+// screen always asks for the count first and the Developer confirms.
+router.post('/api/dev/activity-logs/purge-non-human', developerOnly, async (req, res, next) => {
+  try {
+    const dryRun = req.body?.dryRun !== false;
+    const result = await require('../services/auditLog').purgeNonHuman({ dryRun });
+    if (!dryRun) {
+      // Written after the purge, by a person, so it stays.
+      await require('../shared/services/audit').record(req, {
+        domain: 'admin',
+        action: 'audit-purge-non-human',
+        label: `Removed ${result.mongo.removed} MongoDB and ${result.sql?.removed || 0} SQL Server audit entries made by no current account`,
+        changes: { mongo: result.mongo.byTab, sql: result.sql?.byTab || null, actors: [...result.mongo.byActor, ...(result.sql?.byActor || [])].map((a) => a.username) },
+        includeBody: false,
+      });
+    }
+    res.json(result);
+  } catch (error) {
+    next(error);
+  }
+});
+
 module.exports = router;

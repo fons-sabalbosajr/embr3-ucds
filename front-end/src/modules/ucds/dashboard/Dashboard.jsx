@@ -11,6 +11,7 @@ import { useTheme } from "../../../theme/ThemeProvider";
 import MonitoringCalendar from "./MonitoringCalendar";
 import ExpiringPermits from "./ExpiringPermits";
 import BulletinCard from "../../../shared/components/bulletin/BulletinCard";
+import OnlineUsersCard from "../../../shared/components/OnlineUsersCard";
 import { message } from "../../../shared/feedback";
 import { downloadMonitoringPlan, fetchAccomplishment, fetchDashboardStats, fetchExpiringPermits } from "../ucdsService";
 
@@ -120,8 +121,14 @@ const Dashboard = () => {
         </Col>
       </Row>
 
-      <Row gutter={[12, 12]}>
-        <Col xs={24} lg={8}>
+      {/* Four cards in two rows, and beside them, two rows tall, who is
+          online (2 Dec 2026):
+            Monitoring history | Permits held                     | Online
+            Section in charge  | Establishments by province/list  | users  */}
+      <Row gutter={[12, 12]} align="stretch">
+        <Col xs={24} xl={18}>
+          <Row gutter={[12, 12]} align="stretch">
+        <Col xs={24} lg={12}>
           {hasStatus || !historyRows.length ? (
             <ChartCard title="Project status" loading={loading} labelTitle="Status" countTitle="Establishments" rows={statusRows} render={(full) => <DonutChart rows={statusRows} dark={isDark} height={full ? 380 : undefined} />} />
           ) : (
@@ -133,28 +140,27 @@ const Dashboard = () => {
               labelTitle="Year"
               countTitle="Establishments with an IIS number"
               rows={historyRows}
-              render={(full) => <MagnitudeBars rows={historyRows} color={accent} dark={isDark} name="Establishments" height={full ? 380 : undefined} />}
+              render={(full) => <MagnitudeBars rows={historyRows} color={accent} colorBy="category" dark={isDark} name="Establishments" height={full ? 380 : undefined} />}
             />
           )}
         </Col>
-        <Col xs={24} lg={8}>
-          <ChartCard title="Permits held" loading={loading} labelTitle="Permit" countTitle="Establishments" rows={permitRows} render={(full) => <MagnitudeBars rows={permitRows} color={accent} dark={isDark} name="Establishments" height={full ? 380 : undefined} />} />
+        <Col xs={24} lg={12}>
+          <ChartCard title="Permits held" loading={loading} labelTitle="Permit" countTitle="Establishments" rows={permitRows} render={(full) => <MagnitudeBars rows={permitRows} color={accent} colorBy="category" dark={isDark} name="Establishments" height={full ? 380 : undefined} />} />
         </Col>
-        <Col xs={24} lg={8}>
+        <Col xs={24} lg={12}>
           <ChartCard
             title="Section in charge"
             loading={loading}
             labelTitle="Section"
             countTitle="Establishments"
             rows={sectionRows}
-            render={(full) => <MagnitudeBars rows={full ? sectionRows : sectionRows.slice(0, 8)} color={accent} dark={isDark} name="Establishments" height={full ? Math.max(380, sectionRows.length * 26) : undefined} />}
+            render={(full) => <MagnitudeBars rows={full ? sectionRows : sectionRows.slice(0, 8)} color={accent} colorBy="category" dark={isDark} name="Establishments" height={full ? Math.max(380, sectionRows.length * 26) : undefined} />}
           />
         </Col>
-      </Row>
-
-      {/* The register by province of the Monitoring Plan, then the lists kept
-          apart (Healthcare Industries, Chemical permits, TSD / TRC, Importers). */}
-      {listRows.length > 0 && (
+        {/* The register by province of the Monitoring Plan, then the lists kept
+            apart (Healthcare Industries, Chemical permits, TSD / TRC, Importers). */}
+        <Col xs={24} lg={12}>
+        {listRows.length > 0 ? (
         <ChartCard
           title="Establishments by province and list"
           extra={
@@ -169,9 +175,20 @@ const Dashboard = () => {
             { title: "Establishments", dataIndex: "count", key: "c", align: "right", render: fmt },
             { title: "Share", dataIndex: "count", key: "p", align: "right", render: (v) => `${data?.totalIndustries ? ((v / data.totalIndustries) * 100).toFixed(1) : 0}%` },
           ]}
-          render={(full) => <MagnitudeBars rows={listRows} color={accent} dark={isDark} name="Establishments" height={full ? Math.max(380, listRows.length * 26) : 260} />}
+          render={(full) => <MagnitudeBars rows={full ? listRows : listRows.slice(0, 8)} color={accent} colorBy="category" dark={isDark} name="Establishments" height={full ? Math.max(380, listRows.length * 26) : undefined} />}
         />
-      )}
+        ) : (
+          <ChartCard title="Establishments by province and list" loading={loading} rows={[]} render={() => <Text type="secondary">Nothing counted yet.</Text>} />
+        )}
+        </Col>
+          </Row>
+        </Col>
+        <Col xs={24} xl={6}>
+          <div className="dashboard-online-slot">
+            <OnlineUsersCard />
+          </div>
+        </Col>
+      </Row>
 
       <ChartCard
         title={anyMonitored ? "Monitored, by province" : "Permits found in ERMS, by province"}
@@ -190,7 +207,7 @@ const Dashboard = () => {
           { title: "With a permit", dataIndex: "withPermit", key: "w", align: "right", render: fmt },
           { title: "Found in ERMS", dataIndex: "inErms", key: "i", align: "right", render: (v, r) => `${fmt(v)} (${r.withPermit ? Math.round((v / r.withPermit) * 100) : 0}%)` },
         ]}
-        render={(full) => <MagnitudeBars rows={provinceRows} color={accent} dark={isDark} name={anyMonitored ? "Monitored" : "Found in ERMS"} height={full ? 380 : 240} />}
+        render={(full) => <MagnitudeBars rows={provinceRows} color={accent} colorBy="category" dark={isDark} name={anyMonitored ? "Monitored" : "Found in ERMS"} height={full ? 380 : 240} />}
       />
 
       {/* The monitoring calendar (a month as a heat grid, the day beside it)

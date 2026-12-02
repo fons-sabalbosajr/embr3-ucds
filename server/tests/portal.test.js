@@ -419,19 +419,23 @@ describe('the Records Unit desk', () => {
     const page = await portalPage(cookies.alice);
     expect(page.ack.mine).toBe(true);
 
-    const badPages = await staff[RECORDS].patch(`/api/erms/portal/requests/${aliceId}`).send({ decision: 'approved', minutes: 60, allPages: false, pages: 'all of them' });
+    const badPages = await staff[RECORDS].patch(`/api/erms/portal/requests/${aliceId}`).send({ decision: 'approved', checks: { identity: true, purpose: true }, minutes: 60, allPages: false, pages: 'all of them' });
     expect(badPages.status).toBe(400);
-    expect((await staff[RECORDS].patch(`/api/erms/portal/requests/${aliceId}`).send({ decision: 'approved', minutes: 5 })).status).toBe(400);
-    expect((await staff[LEGAL].patch(`/api/erms/portal/requests/${aliceId}`).send({ decision: 'approved', minutes: 60 })).status).toBe(404);
+    expect((await staff[RECORDS].patch(`/api/erms/portal/requests/${aliceId}`).send({ decision: 'approved', checks: { identity: true, purpose: true }, minutes: 5 })).status).toBe(400);
+    expect((await staff[LEGAL].patch(`/api/erms/portal/requests/${aliceId}`).send({ decision: 'approved', checks: { identity: true, purpose: true }, minutes: 60 })).status).toBe(404);
+    // The unit's process: an approval confirms the requester and the purpose were checked; a decline says why.
+    expect((await staff[RECORDS].patch(`/api/erms/portal/requests/${aliceId}`).send({ decision: 'approved', minutes: 60 })).body.code).toBe('CHECKS_REQUIRED');
+    expect((await staff[RECORDS].patch(`/api/erms/portal/requests/${aliceId}`).send({ decision: 'approved', checks: { identity: true }, minutes: 60 })).body.code).toBe('CHECKS_REQUIRED');
+    expect((await staff[RECORDS].patch(`/api/erms/portal/requests/${aliceId}`).send({ decision: 'declined' })).body.code).toBe('REASON_REQUIRED');
 
-    const ok = await staff[RECORDS].patch(`/api/erms/portal/requests/${aliceId}`).send({ decision: 'approved', minutes: 4320, allPages: false, pages: '3, 1-2, 9' });
+    const ok = await staff[RECORDS].patch(`/api/erms/portal/requests/${aliceId}`).send({ decision: 'approved', checks: { identity: true, purpose: true }, minutes: 4320, allPages: false, pages: '3, 1-2, 9' });
     expect(ok.status, JSON.stringify(ok.body)).toBe(200);
     expect(ok.body.request).toMatchObject({ status: 'approved', grantedMinutes: 4320, pages: { all: false, list: [1, 2, 3, 9], spec: '1-3, 9' } });
     expect(new Date(ok.body.request.expiresAt) - Date.now()).toBeGreaterThan(71 * 3600000);
     expect(await waitFor(() => page.mine.some((n) => n.status === 'approved'))).toBe(true);
 
     // Decided once.
-    expect((await staff[RECORDS].patch(`/api/erms/portal/requests/${aliceId}`).send({ decision: 'declined' })).status).toBe(409);
+    expect((await staff[RECORDS].patch(`/api/erms/portal/requests/${aliceId}`).send({ decision: 'declined', note: 'Not for this purpose' })).status).toBe(409);
   });
 
   it('ends access 24 hours after the document is first opened', async () => {
@@ -777,8 +781,8 @@ describe('Legal Services and Laboratory documents', () => {
     // Not on the Records Unit's or the Laboratory's desk.
     expect((await staff[RECORDS].get('/api/erms/portal/desk')).body.pending.some((r) => r.id === grace.id)).toBe(false);
     expect((await staff[LAB].get('/api/erms/portal/desk')).body.pending.some((r) => r.id === grace.id)).toBe(false);
-    expect((await staff[RECORDS].patch(`/api/erms/portal/requests/${grace.id}`).send({ decision: 'approved', minutes: 60 })).status).toBe(404);
-    expect((await staff[LAB].patch(`/api/erms/portal/requests/${grace.id}`).send({ decision: 'approved', minutes: 60 })).status).toBe(404);
+    expect((await staff[RECORDS].patch(`/api/erms/portal/requests/${grace.id}`).send({ decision: 'approved', checks: { identity: true, purpose: true }, minutes: 60 })).status).toBe(404);
+    expect((await staff[LAB].patch(`/api/erms/portal/requests/${grace.id}`).send({ decision: 'approved', checks: { identity: true, purpose: true }, minutes: 60 })).status).toBe(404);
     // The Developer sees every unit's, and can narrow the desk to one unit.
     const ids = (body) => body.pending.map((r) => r.id);
     expect(ids((await staff[DEV].get('/api/erms/portal/desk')).body)).toContain(grace.id);
@@ -787,7 +791,7 @@ describe('Legal Services and Laboratory documents', () => {
     // "Other" kinds are the Records library's, never a Legal or Laboratory document.
     expect(ids((await staff[DEV].get('/api/erms/portal/desk').query({ permitTypes: 'other' })).body)).not.toContain(grace.id);
 
-    const ok = await staff[LEGAL].patch(`/api/erms/portal/requests/${grace.id}`).send({ decision: 'approved', minutes: 60 });
+    const ok = await staff[LEGAL].patch(`/api/erms/portal/requests/${grace.id}`).send({ decision: 'approved', checks: { identity: true, purpose: true }, minutes: 60 });
     expect(ok.status, JSON.stringify(ok.body)).toBe(200);
     expect(ok.body.request.status).toBe('approved');
   });

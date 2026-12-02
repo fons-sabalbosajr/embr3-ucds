@@ -69,3 +69,12 @@ export const downloadSpreadsheetView = async ({ serials, columns, sheet }) => {
   setTimeout(() => URL.revokeObjectURL(url), 10000);
   return Number(res.headers["x-export-rows"]) || 0;
 };
+
+// ── Register intake (server services/vera/registerIntake.js) ────────────────
+// New and amended ECCs the Records Unit filed, for the Planning Unit to add
+// to the register; VERA writes the row on approval.
+export const fetchRegisterIntakeCount = async () => (await client.get("/ucds/register-intake/count")).data;
+export const fetchRegisterIntake = async (params = {}) => (await client.get("/ucds/register-intake", { params })).data;
+export const fetchRegisterIntakeProposal = async (id) => (await client.get(`/ucds/register-intake/${id}/proposal`)).data;
+export const approveRegisterIntake = async (id, body) => (await client.post(`/ucds/register-intake/${id}/approve`, body)).data;
+export const dismissRegisterIntake = async (id, reason) => (await client.post(`/ucds/register-intake/${id}/dismiss`, { reason })).data;

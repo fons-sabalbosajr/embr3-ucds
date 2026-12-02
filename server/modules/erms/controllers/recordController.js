@@ -16,27 +16,149 @@ const storageAccess = require('../../../services/storageAccess');
 const documentPages = require('../../../services/documentPages');
 const { recordFileEvent } = require('../../../services/nasAudit');
 const unitSettings = require('../services/unitSettingsService');
+const registerIntake = require('../../../services/vera/registerIntake');
+const pm = require('../../ucds/services/permitMatch');
 
 // --- the Records Unit's own settings, where the API enforces them -----------------
 //
 // See services/unitSettingsService.js. The record form reads the same
 // settings to warn early; these checks are what actually refuse.
 
-/** Records on file that share this permit number or file name (excluding one serial). */
-async function findDuplicates({ permitNumber, fileName, exclude }, scope) {
+// --- Duplicates: every project already on file is found (2 Dec 2026) ---------
+//
+// The check used to compare the permit number letter for letter, in the
+// clerk's own provinces, against the first Ref No only. So "RO3-1103-0138"
+// missed "R03-1103-0138", an amendment's number kept in permit.refs was never
+// looked at, and a project filed under another province was invisible — and
+// filed again. Now:
+//
+//   - every province, whatever the clerk's scope (a hit outside it says so);
+//   - the first Ref No and every amendment's (permit.refs);
+//   - the permit matcher's spellings (modules/ucds/services/permitMatch):
+//     dashes, the letter O for a zero, padding, an ECC-OL- prefix or not;
+//   - and the same project under another number: the same proponent with
+//     (nearly) the same project title.
+//
+// A number that is surely the same (`match: 'same'`) is what a unit's
+// "refuse a second record" setting blocks on; the looser findings warn only.
+
+const DUP_PROJECTION = {
+  serialNo: 1, proponentName: 1, projectTitle: 1, isAttachment: 1, parentSerialNo: 1,
+  'permit.number': 1, 'permit.refs': 1, 'permit.type': 1, 'permit.label': 1,
+  'document.fileName': 1, 'document.uploadedAt': 1, 'location.province': 1, 'location.provinceLabel': 1,
+};
+
+/** The spellings of one permit number the matcher treats as one: strict keys first, then digits. */
+function permitKeys(number) {
+  const keys = { same: new Set(), digits: new Set() };
+  for (const n of [number, ...pm.numbersIn(number)]) {
+    if (!n) continue;
+    keys.same.add(`e:${pm.normalise(n)}`);
+    keys.same.add(`l:${pm.loosen(n)}`);
+    const u = pm.unpadded(n);
+    if (u.split('-').length >= 3) keys.same.add(`u:${u}`);
+    const d = pm.digitsOf(n);
+    if (d.length >= 8) keys.digits.add(d);
+  }
+  return keys;
+}
+
+/** How surely two permit numbers are one: 'same', 'similar' (the digits agree), or null. Exported for tests. */
+function permitAgreement(a, b) {
+  const x = permitKeys(a);
+  const y = permitKeys(b);
+  for (const k of x.same) if (y.same.has(k)) return 'same';
+  for (const k of x.digits) if (y.digits.has(k)) return 'similar';
+  return null;
+}
+
+/** Candidate records for a permit number: its digit groups in order, any separators, any padding. */
+function permitCandidateFilter(permitNumber) {
+  const patterns = [...new Set([pm.clean(permitNumber), ...pm.numbersIn(permitNumber)])]
+    .map((n) => {
+      const groups = String(n).match(/\d+/g);
+      if (!groups || groups.join('').length < 4) return null;
+      return new RegExp(groups.map((g) => `[0O]*${String(Number(g))}`).join('\\D{0,6}'), 'i');
+    })
+    .filter(Boolean);
+  if (!patterns.length) return null;
+  return { $or: patterns.flatMap((rx) => [{ 'permit.number': rx }, { 'permit.refs.number': rx }]) };
+}
+
+/** Words of a project title that say something, for comparing two titles. */
+const titleWords = (s) => new Set(String(s || '').toUpperCase().replace(/[^A-Z0-9Ñ]+/g, ' ').split(' ').filter((w) => w.length > 2 && !['THE', 'AND', 'FOR', 'WITH', 'PROJECT', 'PROPOSED', 'EXPANSION'].includes(w)));
+function titlesAgree(a, b) {
+  const x = titleWords(a);
+  const y = titleWords(b);
+  if (!x.size || !y.size) return false;
+  let shared = 0;
+  for (const w of x) if (y.has(w)) shared += 1;
+  return shared / Math.min(x.size, y.size) >= 0.75;
+}
+
+/**
+ * Records on file that are this one: the same permit number (any spelling,
+ * any of its Ref Nos), the same file name, or the same proponent and project.
+ * Every province is searched; `scope` only marks the hits outside it.
+ * Excludes one serial (the record being edited).
+ */
+async function findDuplicates({ permitNumber, fileName, exclude, proponentName, projectTitle }, scope) {
   const { getDb } = require('../../../config/db');
-  const or = [];
-  if (permitNumber) or.push({ 'permit.number': permitNumber });
-  if (fileName) or.push({ 'document.fileName': fileName });
-  if (!or.length) return [];
-  const filter = { $or: or };
-  if (exclude) filter.serialNo = { $ne: exclude };
-  if (Array.isArray(scope)) filter['location.province'] = { $in: scope };
-  return getDb()
-    .collection('erms-records')
-    .find(filter, { projection: { serialNo: 1, proponentName: 1, projectTitle: 1, 'permit.number': 1, 'permit.type': 1, 'permit.label': 1, 'document.fileName': 1, 'document.uploadedAt': 1, 'location.province': 1 } })
-    .limit(20)
-    .toArray();
+  const col = getDb().collection('erms-records');
+  const notThis = exclude ? { serialNo: { $ne: exclude } } : {};
+  const found = new Map();
+  const keep = (r, reason, match) => {
+    const prior = found.get(r.serialNo);
+    if (prior && (prior.match === 'same' || match !== 'same')) {
+      if (!prior.reasons.includes(reason)) prior.reasons.push(reason);
+      return;
+    }
+    found.set(r.serialNo, {
+      ...r,
+      match,
+      reasons: [...new Set([...(prior?.reasons || []), reason])],
+      outOfScope: Array.isArray(scope) && !scope.includes(r.location?.province),
+    });
+  };
+
+  const jobs = [];
+  const candidate = permitNumber ? permitCandidateFilter(permitNumber) : null;
+  if (candidate) {
+    jobs.push(
+      col.find({ ...candidate, ...notThis }, { projection: DUP_PROJECTION }).limit(200).toArray().then((rows) => {
+        for (const r of rows) {
+          const numbers = [r.permit?.number, ...(r.permit?.refs || []).map((x) => x?.number)].filter(Boolean);
+          const best = numbers.map((n) => permitAgreement(permitNumber, n)).reduce((m, a) => (m === 'same' || a === 'same' ? 'same' : m || a), null);
+          if (best) keep(r, 'permit', best);
+        }
+      })
+    );
+  }
+  if (fileName) {
+    jobs.push(col.find({ 'document.fileName': fileName, ...notThis }, { projection: DUP_PROJECTION }).limit(20).toArray().then((rows) => rows.forEach((r) => keep(r, 'file', 'similar'))));
+  }
+  if (proponentName && projectTitle && String(projectTitle).trim().length >= 6) {
+    const { namesAgree } = require('../../../services/vera/registerLinks');
+    jobs.push(
+      col
+        .find({ $text: { $search: `${proponentName} ${projectTitle}` }, isAttachment: { $ne: true }, ...notThis }, { projection: { ...DUP_PROJECTION, score: { $meta: 'textScore' } } })
+        .sort({ score: { $meta: 'textScore' } })
+        .limit(60)
+        .toArray()
+        .then((rows) => {
+          for (const r of rows) {
+            const { score, ...rest } = r;
+            if (namesAgree(proponentName, r.proponentName) && titlesAgree(projectTitle, r.projectTitle)) keep(rest, 'project', 'similar');
+          }
+        })
+        .catch(() => {}) // no text index on a test database: the number checks still stand
+    );
+  }
+  await Promise.all(jobs);
+  // The surest first; attachments after the records they belong to.
+  return [...found.values()]
+    .sort((a, b) => (a.match === b.match ? Number(Boolean(a.isAttachment)) - Number(Boolean(b.isAttachment)) : a.match === 'same' ? -1 : 1))
+    .slice(0, 25);
 }
 
 /**
@@ -56,7 +178,8 @@ async function checkAgainstSettings(payload, { exclude } = {}) {
   if (errors.length) return { status: 400, body: { code: 'VALIDATION', message: 'Some fields need attention.', errors } };
 
   if (cfg.duplicates.blockOnPermitNumber && payload.permit?.number) {
-    const dupes = await findDuplicates({ permitNumber: payload.permit.number, exclude }, null);
+    // Only a number that is surely the same refuses; the looser findings warn on the form.
+    const dupes = (await findDuplicates({ permitNumber: payload.permit.number, exclude }, null)).filter((d) => d.match === 'same' && d.reasons.includes('permit'));
     if (dupes.length) {
       return {
         status: 409,
@@ -489,6 +612,9 @@ async function uploadRecord(req, res, next) {
       { ...payload, document: { ...(payload.document || {}), ...filed.document } },
       actor(req)
     );
+    // A new or amended ECC: the Planning Unit is asked to add it to the
+    // register (services/vera/registerIntake). Never waited on.
+    registerIntake.raiseLater(doc, principalOf(req)?.username);
     await recordFileEvent(req, {
       operation: 'document-upload',
       serialNo: doc.serialNo,
@@ -633,16 +759,25 @@ async function getLookups(req, res, next) {
   }
 }
 
-/** Records already filed with this permit number or file name — for the form's warning. */
+/**
+ * Records already on file that this one may be — for the form's warning, as
+ * it is typed. The permit number and the project are always checked (a
+ * duplicate must never go unseen); the file name when the unit asks for it.
+ * Every province: a hit outside the clerk's provinces shows its serial,
+ * number and proponent only, enough to ask the Records Unit before filing.
+ */
 async function duplicateCheck(req, res, next) {
   try {
     const cfg = await unitSettings.forUnit('records');
-    const { permitNumber, fileName, exclude } = req.query;
-    const duplicates = await findDuplicates(
-      { permitNumber: cfg.duplicates.warnOnPermitNumber || cfg.duplicates.blockOnPermitNumber ? permitNumber : null, fileName: cfg.duplicates.warnOnFileName ? fileName : null, exclude },
-      readScope(req)
-    );
-    res.json({ duplicates, blocks: cfg.duplicates.blockOnPermitNumber && duplicates.some((d) => permitNumber && d.permit?.number === permitNumber) });
+    const { permitNumber, fileName, exclude, proponentName, projectTitle } = req.query;
+    const scope = readScope(req);
+    const found = await findDuplicates({ permitNumber, fileName: cfg.duplicates.warnOnFileName ? fileName : null, exclude, proponentName, projectTitle }, scope);
+    const family = exclude ? String(exclude).split(' ')[0] : null;
+    const duplicates = found
+      .filter((d) => !family || (d.serialNo !== family && d.parentSerialNo !== family))
+      .map((d) => (d.outOfScope ? { serialNo: d.serialNo, proponentName: d.proponentName, permit: { number: d.permit?.number, label: d.permit?.label, type: d.permit?.type }, location: { provinceLabel: d.location?.provinceLabel }, isAttachment: d.isAttachment, match: d.match, reasons: d.reasons, outOfScope: true } : d));
+    const blocks = Boolean(cfg.duplicates.blockOnPermitNumber && permitNumber && duplicates.some((d) => d.match === 'same' && d.reasons.includes('permit')));
+    res.json({ duplicates, blocks });
   } catch (error) {
     next(error);
   }
@@ -678,6 +813,7 @@ async function createRecord(req, res, next) {
     const refused = await checkAgainstSettings(payload);
     if (refused) return res.status(refused.status).json(refused.body);
     const doc = await recordService.createRecord(payload, actor(req));
+    registerIntake.raiseLater(doc, principalOf(req)?.username);
     await audit.record(req, {
       domain: DOMAINS.ERMS,
       action: 'Create Record',
@@ -698,7 +834,12 @@ async function updateRecord(req, res, next) {
     if (req.body?.permit?.number) {
       const cfg = await unitSettings.forUnit('records');
       if (cfg.duplicates.blockOnPermitNumber) {
-        const dupes = await findDuplicates({ permitNumber: req.body.permit.number, exclude: req.params.serialNo }, null);
+        // Its own attachments (and, for an attachment, its record and their
+        // siblings) carry the number by design: "FSN-0000206 Att-00012" belongs to FSN-0000206.
+        const family = String(req.params.serialNo).split(' ')[0];
+        const dupes = (await findDuplicates({ permitNumber: req.body.permit.number, exclude: req.params.serialNo }, null)).filter(
+          (d) => d.match === 'same' && d.reasons.includes('permit') && d.serialNo !== family && d.parentSerialNo !== family
+        );
         if (dupes.length) {
           return res.status(409).json({ code: 'DUPLICATE_PERMIT', message: `Permit number ${req.body.permit.number} is already filed as ${dupes.map((d) => d.serialNo).join(', ')}.`, duplicates: dupes });
         }
@@ -1080,8 +1221,10 @@ async function moveRecordFileSuggestions(req, res, next) {
 async function exportRecords(req, res, next) {
   try {
     const user = principalOf(req);
-    const { buffer, count, truncated } = await require('../services/exportService').recordsWorkbook(req.query, readScope(req), { developer: isDeveloper(user) });
-    await audit.record(req, { domain: DOMAINS.ERMS, action: 'export', label: `Document Library exported (${count} records)`, collection: recordService.RECORDS, changes: { filters: req.query, count }, includeBody: false });
+    // GET with the list's filters, or POST with the chosen rows (Export selected).
+    const exportQuery = req.method === 'POST' ? req.body || {} : req.query;
+    const { buffer, count, truncated } = await require('../services/exportService').recordsWorkbook(exportQuery, readScope(req), { developer: isDeveloper(user) });
+    await audit.record(req, { domain: DOMAINS.ERMS, action: 'export', label: `Document Library exported (${count} records${exportQuery.serials ? ', chosen rows' : ''})`, collection: recordService.RECORDS, changes: { filters: { ...exportQuery, serials: undefined }, chosen: exportQuery.serials ? String(exportQuery.serials).split(',').length : undefined, count }, includeBody: false });
     const name = `ERMS-Records-${new Date().toISOString().slice(0, 10)}.xlsx`;
     res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
     res.setHeader('Content-Disposition', `attachment; filename="${name}"`);
@@ -1096,6 +1239,10 @@ async function exportRecords(req, res, next) {
 }
 
 module.exports = {
+  // The duplicate rules, for tests and VERA (see above).
+  findDuplicates,
+  permitAgreement,
+  titlesAgree,
   exportRecords,
   moveRecordFile,
   moveRecordFileSuggestions,

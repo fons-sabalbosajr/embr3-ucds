@@ -72,7 +72,6 @@ const PAGE_LABELS = Object.freeze({
   'settings-ucds': 'Settings › Universe Central DB',
   'admin-users': 'Admin Settings › User Accounts',
   'admin-sign-in-history': 'Admin Settings › Sign-in History',
-  'admin-org-units': 'Admin Settings › Organizational Units',
   'admin-register': 'Admin Settings › Register',
   'admin-system': 'Admin Settings › System',
   'admin-erms-config': 'Admin Settings › ERMS Config',
@@ -922,6 +921,7 @@ const ERMS_KB = Object.freeze([
     question: 'How do I open a scanned document?',
     answer:
       'Open the record and choose **Open document**. It opens in a viewer on the page; large scans load as you scroll. Documents are **view-only** — there is no download.\n\n' +
+      "If only the first few pages show, that is a page limit, not the viewer: the unit's **Pages shown to requesters** (Settings › ERMS › PDF Viewing) or the account's **Document pages** (User Accounts › Manage access) — both can be changed.\n\n" +
       'If it will not open, the message says why: no scan was filed; the file is not where the record says (report it, do not delete the record); or the NAS cannot be reached (tell IT — it affects everyone).',
     keywords: ['open document', 'view document', 'scan', 'pdf', 'cannot open', 'not on the share', 'download', 'viewer', 'document will not open'],
   },
@@ -984,6 +984,20 @@ const ERMS_KB = Object.freeze([
       "**Settings › ERMS** holds your unit's working rules: **Data Quality** (which fields are required), **Duplicates** (warn or refuse a repeated permit number or file name), " +
       '**Data Privacy** (document classifications), **PDF Viewing**, **Tracing & Auditing**, **Log History** and **Menus**.',
     keywords: ['erms settings', 'unit settings', 'data quality', 'required fields', 'duplicates rule', 'data privacy', 'classification', 'pdf viewing', 'log history', 'menus'],
+  },
+  {
+    id: 'erms-pdf-pages',
+    category: 'Settings',
+    question: 'Why can only the first few pages of a scan be seen, and how do I change how many?',
+    answer:
+      'Two settings decide how many pages of a scan someone sees; nothing else cuts a document short:\n' +
+      "1. **Settings › ERMS › PDF Viewing › Pages shown to requesters** — the unit's limit (0 = every page). It applies to **Document Portal requesters**: approving a request starts at these first pages, " +
+      'and the person deciding may widen it for that request ("Every page" or "Only these pages"). It also applies to any account set to **Limited**. Change the number there and press **Save**; ' +
+      'each unit (Records, Legal Services, Laboratory) has its own.\n' +
+      "2. **Admin Settings › User Accounts › Manage access › Document pages** — per account: **All pages**, **Limited** (the unit's number above), or **Custom** (a number set on that account).\n" +
+      'The **Developer always sees every page**, whatever is set. The pages beyond the limit are cut on the server and never sent to the browser; with **Blur withheld pages** on, the viewer shows them blurred. ' +
+      'An approved Portal request can also be widened afterwards with **Adjust** on the desk (the Developer).',
+    keywords: ['pages', 'page limit', 'only 3 pages', 'three pages', 'first pages', 'more pages', 'increase pages', 'pages shown', 'see all pages', 'pdf pages', 'pdf view', 'pdf viewer', 'cut off', 'limited pages', 'document pages', 'requester pages', 'blur', 'blurred pages', '5 pages', 'withheld pages'],
   },
   {
     id: 'erms-nas-hours',

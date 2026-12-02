@@ -1,8 +1,12 @@
-import { Alert, Badge, Button, Card, Col, Empty, List, Row, Skeleton, Space, Table, Tag, Typography } from "antd";
+import { useState } from "react";
+import { Alert, Badge, Button, Card, Col, Empty, List, Row, Skeleton, Space, Table, Tag, Tooltip, Typography } from "antd";
 import {
   CalendarOutlined,
   CloudUploadOutlined,
   DesktopOutlined,
+  EditOutlined,
+  EyeOutlined,
+  FilePdfOutlined,
   FileExclamationOutlined,
   FileSearchOutlined,
   MailOutlined,
@@ -25,6 +29,10 @@ import { settingsPath } from "../settingsPath";
 import PortalSummaryCard from "../../portal/PortalSummaryCard";
 import BulletinCard from "../../../shared/components/bulletin/BulletinCard";
 import DocTitle from "../../portal/DocTitle";
+import FloatingModal from "../../../shared/components/FloatingModal";
+import { DocumentViewer } from "../../../shared/components/DocumentPanel";
+import UnitDocumentDetail from "./UnitDocumentDetail";
+import UnitUploadModal from "./UnitUploadModal";
 import { fetchDesk } from "../../portal/portalService";
 
 const { Text } = Typography;
@@ -46,6 +54,12 @@ const UnitDashboard = () => {
   const theme = unitTheme(unit);
   const { unit: unitOf } = useUnits();
   const unitConfig = unitOf(unit);
+  // A document opens in a dialog over the dashboard, edits in the form, and
+  // its scan in the viewer — as on the Document Library and the Records Unit's
+  // (2 Dec 2026): nothing on the dashboard leaves the page.
+  const [openSerial, setOpenSerial] = useState(null);
+  const [editing, setEditing] = useState(null);
+  const [viewingDoc, setViewingDoc] = useState(null);
 
   const { data, isLoading, error } = useQuery({
     queryKey: ["erms", "unit", unit, "dashboard"],
@@ -64,6 +78,20 @@ const UnitDashboard = () => {
   const loading = isLoading || !data;
   const thisYear = new Date().getFullYear();
   const documentsUrl = `/e-universe/erms/${unit}/documents`;
+  // A serial opens the dialog; ctrl/middle-click still opens its page in a new tab.
+  const openLink = (serial, style) => (
+    <a
+      href={`${documentsUrl}/${encodeURIComponent(serial)}`}
+      style={style}
+      onClick={(e) => {
+        if (e.ctrlKey || e.metaKey || e.shiftKey || e.button !== 0) return;
+        e.preventDefault();
+        setOpenSerial(serial);
+      }}
+    >
+      {serial}
+    </a>
+  );
 
   const recentColumns = [
     {
@@ -71,7 +99,7 @@ const UnitDashboard = () => {
       dataIndex: "serialNo",
       key: "serialNo",
       width: 150,
-      render: (s) => <Link to={`${documentsUrl}/${encodeURIComponent(s)}`}>{s}</Link>,
+      render: (s) => openLink(s),
     },
     { title: "Title", dataIndex: "title", key: "title", ellipsis: true },
     {
@@ -83,6 +111,27 @@ const UnitDashboard = () => {
     },
     { title: "Province", dataIndex: "provinceLabel", key: "province", width: 120, render: (p, d) => p || d.province || "—" },
     { title: "Uploaded", dataIndex: ["document", "uploadedAt"], key: "uploadedAt", width: 110, render: (d, r) => formatValue({ type: "date" }, d || r.createdAt) },
+    {
+      title: "Action",
+      key: "actions",
+      width: 118,
+      align: "center",
+      render: (_, row) => (
+        <Space size={4}>
+          <Tooltip title="View document details">
+            <Button size="small" icon={<EyeOutlined />} onClick={() => setOpenSerial(row.serialNo)} aria-label="View document details" />
+          </Tooltip>
+          <Tooltip title={row.document?.fileName ? "View document" : "No scan filed for this document"}>
+            <Button size="small" icon={<FilePdfOutlined />} disabled={!row.document?.fileName} onClick={() => setViewingDoc(row)} aria-label="View document" />
+          </Tooltip>
+          {unitConfig?.canFile && (
+            <Tooltip title="Edit">
+              <Button size="small" icon={<EditOutlined />} onClick={() => setEditing(row)} aria-label="Edit" />
+            </Tooltip>
+          )}
+        </Space>
+      ),
+    },
   ];
 
   return (
@@ -179,7 +228,7 @@ const UnitDashboard = () => {
               <List.Item>
                 <Space size={8} wrap>
                   <Tag color={i.overdue ? "red" : "gold"}>{i.overdue ? "overdue" : "due"} {i.dateDue}</Tag>
-                  <Link to={`${documentsUrl}/${encodeURIComponent(i.serialNo)}`} style={{ fontFamily: "monospace" }}>{i.serialNo}</Link>
+                  {openLink(i.serialNo, { fontFamily: "monospace" })}
                   <Text>{i.unitUnderTest || i.title || ""}</Text>
                 </Space>
               </List.Item>
@@ -245,7 +294,15 @@ const UnitDashboard = () => {
             {loading ? (
               <Skeleton active />
             ) : (
-              <Table rowKey="serialNo" size="small" columns={recentColumns} dataSource={data.recent} pagination={false} scroll={{ x: "max-content" }} />
+              <Table
+                rowKey="serialNo"
+                size="small"
+                columns={recentColumns}
+                dataSource={data.recent}
+                pagination={false}
+                scroll={{ x: "max-content" }}
+                onRow={(r) => ({ onDoubleClick: () => setOpenSerial(r.serialNo), style: { cursor: "pointer" } })}
+              />
             )}
           </Card>
         </Col>
@@ -284,6 +341,23 @@ const UnitDashboard = () => {
           </Col>
         )}
       </Row>
+
+      <DocumentViewer open={Boolean(viewingDoc)} onClose={() => setViewingDoc(null)} serialNo={viewingDoc?.serialNo} unit={unit} fileName={viewingDoc?.document?.fileName} />
+      <UnitUploadModal unit={unit} unitConfig={unitConfig} open={Boolean(editing)} document={editing} onClose={() => setEditing(null)} />
+      <FloatingModal
+        open={Boolean(openSerial)}
+        floating
+        onCancel={() => {
+          setOpenSerial(null);
+          setViewingDoc(null);
+        }}
+        width={1100}
+        maxHeight="88vh"
+        title={<Text type="secondary" style={{ fontSize: 13 }}>Document details · <span style={{ fontFamily: "monospace" }}>{openSerial}</span></Text>}
+        bodyStyle={{ paddingTop: 8 }}
+      >
+        {openSerial && <UnitDocumentDetail unit={unit} serialNo={openSerial} embedded onOpenDocument={setOpenSerial} />}
+      </FloatingModal>
     </Space>
   );
 };
