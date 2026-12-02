@@ -1,5 +1,6 @@
 import { Card, Skeleton, Space, Statistic, Typography, theme as antdTheme } from "antd";
 import { useNavigate } from "react-router-dom";
+import "./dashboard.css";
 
 const { Text } = Typography;
 const fmt = (n) => new Intl.NumberFormat().format(n ?? 0);

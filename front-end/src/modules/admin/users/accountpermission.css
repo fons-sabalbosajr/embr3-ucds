@@ -397,3 +397,38 @@
   font-size: 12px;
 }
 
+
+/* --- Document pages tab ---------------------------------------------------- */
+.access-pages-count {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 12px;
+  padding: 10px 14px;
+  border-radius: 10px;
+  border: 1px solid var(--access-primary-border);
+  background: var(--access-primary-bg);
+}
+.access-pages-count .ant-input-number {
+  width: 90px;
+}
+.access-pages-all {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 16px;
+  padding: 12px 14px;
+  border-radius: 10px;
+  border: 1px dashed var(--access-border);
+  background: var(--access-fill-soft);
+}
+.access-pages-all-text {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  color: var(--access-text-2);
+}

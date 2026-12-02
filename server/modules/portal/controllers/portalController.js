@@ -261,12 +261,19 @@ const deciderOnly = wrap(async (req, res, next) => {
   next();
 });
 
-/** How many pages the document has — for the Records Unit choosing which to approve. */
+/**
+ * How many pages the document has — for the Records Unit choosing which to
+ * approve — and the unit's page limit for requesters (ERMS Settings > PDF
+ * viewing), which the approval offers first: "only pages 1–N".
+ */
 const pageCount = wrap(async (req, res) => {
   const read = await readFile(req, res, req.portalRequest);
   if (!read) return undefined;
   try {
-    return res.json({ pages: await countPages(read.buffer, read.file.contentType), contentType: read.file.contentType });
+    const source = req.portalRequest?.source || 'records';
+    const cfg = await require('../../erms/services/unitSettingsService').forUnit(source).catch(() => null);
+    const requesterLimit = Number(cfg?.pdfViewing?.previewPageLimit) > 0 ? Number(cfg.pdfViewing.previewPageLimit) : 0;
+    return res.json({ pages: await countPages(read.buffer, read.file.contentType), contentType: read.file.contentType, requesterLimit });
   } catch (err) {
     return refusePrepared(res, err);
   }

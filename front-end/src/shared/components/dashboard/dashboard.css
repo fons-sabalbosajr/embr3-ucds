@@ -1,0 +1,27 @@
+/* The dashboards (UCDS, ERMS Records, the ERMS units): every card with a
+   border you can see. Ant Design's default (colorBorderSecondary, #f0f0f0)
+   all but disappears against the page's grey, so tiles and charts ran into
+   one another (2 Dec 2026). Scoped to `.eu-dashboard`, the dashboards' root,
+   so cards elsewhere keep the theme's border. An attention tile's coloured
+   left edge is an inline style and stays as it is. */
+
+.eu-dashboard .ant-card:not(.is-holiday) {
+  border-color: rgba(0, 0, 0, 0.2);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.06);
+}
+.eu-dashboard .ant-card.ant-card-hoverable:hover {
+  border-color: var(--eu-accent, #1677ff);
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.08);
+}
+/* A card's header line, as visible as its border. */
+.eu-dashboard .ant-card:not(.is-holiday) > .ant-card-head {
+  border-bottom-color: rgba(0, 0, 0, 0.12);
+}
+
+body[data-theme="dark"] .eu-dashboard .ant-card:not(.is-holiday) {
+  border-color: rgba(255, 255, 255, 0.24);
+  box-shadow: none;
+}
+body[data-theme="dark"] .eu-dashboard .ant-card:not(.is-holiday) > .ant-card-head {
+  border-bottom-color: rgba(255, 255, 255, 0.16);
+}

@@ -13,6 +13,7 @@ const { userProvinceKeys, userWritableProvinceKeys } = require('../../../service
 const { forbidden, notFoundError } = require('../../../shared/middleware/errorHandler');
 const nas = require('../../../services/nasStorage');
 const storageAccess = require('../../../services/storageAccess');
+const documentPages = require('../../../services/documentPages');
 const { recordFileEvent } = require('../../../services/nasAudit');
 const unitSettings = require('../services/unitSettingsService');
 
@@ -74,16 +75,17 @@ async function withDefaultClassification(payload) {
 }
 
 /**
- * How much of a document this viewer sees: with a page limit set, the first
- * N pages and the rest withheld. Not limited: the Developer and
- * administrators, and the unit's staff when the unit exempted them.
+ * How much of a document this viewer sees: with a page limit, the first N
+ * pages and the rest withheld. The limit is the account's own (Manage access
+ * > Document pages, services/documentPages): every page, the Records Unit's
+ * limit, or a number set on the account. Read from the account on every
+ * request, so a change applies at once. The Developer sees every page.
  */
 async function viewingRules(user) {
   const cfg = await unitSettings.forUnit('records');
-  const own = accessRequests.isRecordsUnit(user);
-  const limited = cfg.pdfViewing.previewPageLimit > 0 && !canAccessAllYears(user) && !(own && cfg.pdfViewing.exemptUnit);
+  const account = await storageAccess.freshPrincipal(user);
   return {
-    pageLimit: limited ? cfg.pdfViewing.previewPageLimit : 0,
+    pageLimit: documentPages.pageLimitFor(account, cfg.pdfViewing.previewPageLimit),
     blurWithheldPages: cfg.pdfViewing.blurWithheldPages,
     hideToolbar: cfg.pdfViewing.hideToolbar,
     watermark: cfg.privacy.watermarkViewer ? require('../services/watermark').watermarkText() : null,

@@ -819,15 +819,16 @@ async function viewDocumentFile(req, res, next) {
   }
 }
 
-/** How a unit's own staff see a document, from the unit's settings. */
+/**
+ * How a unit's staff see a document. The page limit is the account's own
+ * (Manage access > Document pages, services/documentPages): every page, this
+ * unit's limit from its settings, or a number set on the account. `user` is
+ * read fresh from the account (principalOf), so a change applies at once.
+ */
 async function unitViewingRules(unit, user) {
   const cfg = await settings.forUnit(unit);
-  // Only the unit's own staff open its documents, so the limit is for them —
-  // unless the unit exempted them — and never for the Developer or an
-  // administrator.
-  const limited = cfg.pdfViewing.previewPageLimit > 0 && !canAccessAllYears(user) && !cfg.pdfViewing.exemptUnit;
   return {
-    pageLimit: limited ? cfg.pdfViewing.previewPageLimit : 0,
+    pageLimit: require('../../../services/documentPages').pageLimitFor(user, cfg.pdfViewing.previewPageLimit),
     blurWithheldPages: cfg.pdfViewing.blurWithheldPages,
     hideToolbar: cfg.pdfViewing.hideToolbar,
     watermark: cfg.privacy.watermarkViewer ? require('../services/watermark').watermarkText() : null,

@@ -12,6 +12,20 @@
 
 export const RELEASE_NOTES = [
   {
+    version: "v1.1.8",
+    date: "2026-12-02",
+    icon: "window",
+    title: "Document pages per account",
+    subtitle: "The Developer sets how many pages of a scanned document each account sees, and the dashboards, the Bulletin and Account Details are easier to read.",
+    details: [
+      "Manage access has a Document pages tab: every page, the unit's limit, or a number of pages for that account — and Apply to all accounts.",
+      "A unit's page limit is now for Document Portal requesters: approving a request starts at those first pages. Accounts not set in Manage access see every page.",
+      "Account Details is redesigned: Profile, Access and Activity tabs, with what each account can and cannot reach and its recent actions by day.",
+      "The Bulletin lines up with the tiles beside it on every dashboard, with snow falling in its header for the season.",
+      "Cards on the dashboards have clearer borders, in light and dark.",
+    ],
+  },
+  {
     version: "v1.1.7",
     date: "2026-12-01",
     icon: "link",

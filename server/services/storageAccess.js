@@ -21,7 +21,7 @@ async function accountOf(user) {
   await connectToMongo();
   return collections.users.findOne(
     { _id: new ObjectId(String(user.userId)) },
-    { projection: { permission: 1, nasContainers: 1, ermsUnit: 1, username: 1, name: 1 } }
+    { projection: { permission: 1, nasContainers: 1, ermsUnit: 1, username: 1, name: 1, documentPages: 1 } }
   );
 }
 
@@ -47,6 +47,8 @@ async function freshPrincipal(user) {
     permission: account.permission ?? user?.permission,
     ermsUnit: account.ermsUnit ?? null,
     nasContainers: account.nasContainers ?? user?.nasContainers,
+    // Pages shown in the ERMS viewer (services/documentPages).
+    documentPages: account.documentPages ?? null,
   };
 }
 

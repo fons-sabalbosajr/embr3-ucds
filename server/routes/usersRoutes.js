@@ -4,7 +4,7 @@ const fs = require('fs');
 const multer = require('multer');
 const { authenticateSession, requireDeveloper, requireRole } = require('../middleware/auth');
 const { logActivity } = require('../middleware/activityLog');
-const { updateUserAvatar, createUser, updateUserById, updateProfile, approveSignUp, rejectSignUp, getUsers, getUserDetails, getLoginStatus, getSignUps, getUserAvatar, generatePassword, getCurrentUser, getOnlineUsers, updateUserPermissionsByEmail, updateProvincePermissionsByEmail, removeSignUpUser, getRecentActivity, getSignInHistory, setUserType, setUserDomains, setUserErmsUnit, listUserTypes, deleteUser, setUserYears, setMyTheme } = require('../controllers/usersController');
+const { updateUserAvatar, createUser, updateUserById, updateProfile, approveSignUp, rejectSignUp, getUsers, getUserDetails, getLoginStatus, getSignUps, getUserAvatar, generatePassword, getCurrentUser, getOnlineUsers, updateUserPermissionsByEmail, updateProvincePermissionsByEmail, removeSignUpUser, getRecentActivity, getSignInHistory, setUserType, setUserDomains, setUserErmsUnit, listUserTypes, deleteUser, setUserYears, setMyTheme, setUserDocumentPages, setAllDocumentPages } = require('../controllers/usersController');
 
 const router = express.Router();
 
@@ -73,6 +73,11 @@ router.put('/api/users/:id/type', authenticateSession, requireDeveloper, logActi
 router.put('/api/users/:id/domains', authenticateSession, requireDeveloper, logActivity, setUserDomains);
 // The ERMS unit ("System") an account works in. Developer only, like the type.
 router.put('/api/users/:id/erms-unit', authenticateSession, requireDeveloper, logActivity, setUserErmsUnit);
+// Pages of a scanned document an account sees in the ERMS viewer: every page,
+// the unit's limit, or a number set on the account (services/documentPages).
+// The Developer's to set, for one account or for all of them at once.
+router.put('/api/users/document-pages/all', authenticateSession, requireDeveloper, logActivity, setAllDocumentPages);
+router.put('/api/users/:id/document-pages', authenticateSession, requireDeveloper, logActivity, setUserDocumentPages);
 router.delete('/api/users/:id', authenticateSession, requireDeveloper, logActivity, deleteUser);
 router.delete('/api/remove-user/:id', developer, logActivity, removeSignUpUser);
 

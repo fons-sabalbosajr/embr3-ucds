@@ -455,7 +455,14 @@ const UserAccounts = () => {
       </Modal>
 
       <Modal title="Account Details" open={Boolean(editingProfile)} onCancel={() => { setEditingProfile(null); loadUsers(); }} footer={null} destroyOnHidden width={800}>
-        {editingProfile && <UserProfileModal user={editingProfile} onClose={() => { setEditingProfile(null); loadUsers(); }} />}
+        {editingProfile && (
+          <UserProfileModal
+            user={editingProfile}
+            onSaved={(next) => setEditingProfile(next)}
+            // From the Access tab: this dialog closes and Manage access opens for the same account.
+            onManageAccess={() => { setEditingAccess(editingProfile); setEditingProfile(null); }}
+          />
+        )}
       </Modal>
 
       <Modal title="Manage access" open={Boolean(editingAccess)} footer={null} onCancel={() => { setEditingAccess(null); loadUsers(); }} width={820} destroyOnHidden>

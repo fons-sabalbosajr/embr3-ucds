@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { Alert, Button, Checkbox, ConfigProvider, Radio, Tabs, Tag, Tooltip, Typography, theme as antdTheme } from "antd";
+import { Alert, Button, Checkbox, ConfigProvider, InputNumber, Popconfirm, Radio, Tabs, Tag, Tooltip, Typography, theme as antdTheme } from "antd";
 import { message } from "../../../shared/feedback";
 import {
   ApartmentOutlined,
@@ -15,8 +15,13 @@ import {
   ExperimentOutlined,
   ExportOutlined,
   EyeOutlined,
+  FileDoneOutlined,
   FileProtectOutlined,
   FileSearchOutlined,
+  FileTextOutlined,
+  NumberOutlined,
+  ScissorOutlined,
+  TeamOutlined,
   FolderOpenOutlined,
   FormOutlined,
   HistoryOutlined,
@@ -51,6 +56,10 @@ const { Text } = Typography;
 //   Provinces        view, or read and write, per province of the register
 //   Actions          the named capabilities the server enforces
 //   Storage          the NAS containers designated to it
+//   Document pages   how many pages of a scanned document it sees in the ERMS
+//                    viewer: every page, the unit's limit, or its own number
+//                    (server/services/documentPages). The Developer's, who may
+//                    also apply one choice to every account at once.
 //   Automatic        what follows from all of the above, shown so nobody has to
 //                    work it out: not set here, and not a promise beyond it
 //
@@ -93,6 +102,18 @@ const PROVINCES = [
 ];
 
 const PROVINCE_LEVEL = { none: "No access", view: "View only", readWrite: "Can edit" };
+
+// Pages of a scanned document shown in the ERMS viewer (server/services/documentPages).
+const PAGE_MODES = ["all", "limited", "custom"];
+const MAX_PAGES = 500;
+const pagesOf = (account) => {
+  const s = account?.documentPages;
+  if (s?.mode === "custom" && Number.isInteger(s.count) && s.count >= 1) return { mode: "custom", count: s.count };
+  return { mode: PAGE_MODES.includes(s?.mode) && s.mode !== "custom" ? s.mode : "all", count: null };
+};
+const validPages = (p) => p.mode !== "custom" || (Number.isInteger(p.count) && p.count >= 1 && p.count <= MAX_PAGES);
+const pagesLabel = (p) => (p.mode === "custom" ? `the first ${p.count} page${p.count === 1 ? "" : "s"}` : p.mode === "limited" ? "the unit's limit" : "every page");
+const UNIT_SHORT = { records: "Records", legal: "Legal", laboratory: "Laboratory" };
 
 const AUTOMATIC_ICON = { sign: <LoginOutlined />, documents: <FileSearchOutlined />, desk: <AppstoreOutlined />, ai: <RobotOutlined />, figures: <DatabaseOutlined /> };
 
@@ -154,6 +175,8 @@ const AccountPermission = ({ onClose, onPermissionsUpdate, userData }) => {
   const [years, setYears] = useState([]);
   const [containers, setContainers] = useState([]);
   const [veraAccess, setVeraAccess] = useState(null);
+  const [unitLimits, setUnitLimits] = useState(null);
+  const [applyingAll, setApplyingAll] = useState(false);
   const [form, setForm] = useState(null);
   const [saved, setSaved] = useState(null);
   const [saving, setSaving] = useState(false);
@@ -164,12 +187,14 @@ const AccountPermission = ({ onClose, onPermissionsUpdate, userData }) => {
     setError(null);
     try {
       const get = (path, fallback) => axios.get(`${API_BASE_URL}${path}`, { withCredentials: true }).catch(() => ({ data: fallback }));
-      const [usersRes, yearsRes, meRes, containersRes, veraRes] = await Promise.all([
+      const [usersRes, yearsRes, meRes, containersRes, veraRes, ...unitRes] = await Promise.all([
         axios.get(`${API_BASE_URL}/api/users`, { params: { username: userData.username }, withCredentials: true }),
         get("/api/admin/years", { years: [] }),
         get("/api/auth/me", null),
         get("/api/storage/containers", { containers: [] }),
         get("/api/vera/config", null),
+        // Each unit's page limit, to say what "Limited" means (ERMS Settings › PDF viewing).
+        ...Object.keys(UNIT_SHORT).map((u) => get(`/api/erms/units/${u}/settings`, null)),
       ]);
       const current = (usersRes.data || [])[0];
       if (!current) {
@@ -185,12 +210,19 @@ const AccountPermission = ({ onClose, onPermissionsUpdate, userData }) => {
         caps: Object.fromEntries(CAPABILITIES.map(({ key }) => [key, holdsCapability(current, key)])),
         provinces: Object.fromEntries(PROVINCES.map(({ key }) => [key, current[key] === "readWrite" ? "readWrite" : current[key] === "view" ? "view" : "none"])),
         years: Array.isArray(current.assignedYears) ? current.assignedYears.map(Number) : [],
+        pages: pagesOf(current),
       };
       setAccount(current);
       setMe(meRes.data);
       setYears((yearsRes.data?.years || []).filter((y) => y.hidden !== true).sort((a, b) => a.year - b.year));
       setContainers(Array.isArray(containersRes.data?.containers) ? containersRes.data.containers : []);
       setVeraAccess(Array.isArray(veraRes.data?.config?.roleAccess) ? veraRes.data.config.roleAccess : null);
+      const limits = Object.fromEntries(
+        Object.keys(UNIT_SHORT)
+          .map((u, i) => [u, unitRes[i]?.data?.settings?.pdfViewing?.previewPageLimit])
+          .filter(([, n]) => Number.isInteger(n))
+      );
+      setUnitLimits(Object.keys(limits).length ? limits : null);
       setForm(next);
       setSaved(next);
     } catch (err) {
@@ -220,6 +252,7 @@ const AccountPermission = ({ onClose, onPermissionsUpdate, userData }) => {
       caps: JSON.stringify(form.caps) !== JSON.stringify(saved.caps),
       provinces: JSON.stringify(form.provinces) !== JSON.stringify(saved.provinces),
       years: !sameList(form.years, saved.years),
+      pages: form.pages.mode !== saved.pages.mode || (form.pages.mode === "custom" && form.pages.count !== saved.pages.count),
     };
   }, [form, saved]);
   const dirty = Object.values(changed).some(Boolean);
@@ -245,6 +278,7 @@ const AccountPermission = ({ onClose, onPermissionsUpdate, userData }) => {
       if (changed.caps) await axios.patch(`${API_BASE_URL}/api/users/${email}/permissions`, form.caps, { withCredentials: true });
       if (changed.provinces) await axios.patch(`${API_BASE_URL}/api/users/${email}/province-permissions`, form.provinces, { withCredentials: true });
       if (changed.years) await put(`/api/users/${id}/years`, { years: form.years });
+      if (changed.pages) await put(`/api/users/${id}/document-pages`, form.pages.mode === "custom" ? form.pages : { mode: form.pages.mode });
       setSaved(form);
       message.success("Access saved. It applies on the person's next request; a new account type, at their next sign-in.");
       onPermissionsUpdate?.();
@@ -258,6 +292,24 @@ const AccountPermission = ({ onClose, onPermissionsUpdate, userData }) => {
   const chooseType = (value) => {
     // A type brings its own modules; anything extra is chosen again.
     set({ type: value, modules: modulesOf({ permission: value }), unit: value === "records" ? form.unit || "records" : null });
+  };
+
+  // The same Document pages choice for every account (Developer only). This
+  // account is one of them, so what it now holds is what was applied.
+  const applyPagesToAll = async () => {
+    if (!validPages(form.pages)) return;
+    setApplyingAll(true);
+    setError(null);
+    try {
+      const body = form.pages.mode === "custom" ? form.pages : { mode: form.pages.mode };
+      const res = await axios.put(`${API_BASE_URL}/api/users/document-pages/all`, body, { withCredentials: true });
+      setSaved((prev) => ({ ...prev, pages: form.pages }));
+      message.success(`Every account (${res.data?.accounts ?? "all"}) now sees ${pagesLabel(form.pages)} in the ERMS viewer.`);
+    } catch (err) {
+      setError(err?.response?.data?.error || "The setting could not be applied to every account.");
+    } finally {
+      setApplyingAll(false);
+    }
   };
 
   const toggle = (list, value, on) => (on ? [...new Set([...list, value])] : list.filter((v) => v !== value));
@@ -480,6 +532,73 @@ const AccountPermission = ({ onClose, onPermissionsUpdate, userData }) => {
     </section>
   );
 
+  const limitWords = (n) => (n > 0 ? `first ${n} page${n === 1 ? "" : "s"}` : "every page");
+  const unitLimitText = unitLimits
+    ? Object.entries(UNIT_SHORT)
+        .filter(([u]) => u in unitLimits)
+        .map(([u, label]) => `${label}: ${limitWords(unitLimits[u])}`)
+        .join(" · ")
+    : "set per unit in ERMS Settings › PDF viewing";
+  const pagesTab = (
+    <section>
+      <h4 className="access-heading"><FileSearchOutlined /> Document pages {developerOnly}</h4>
+      {developerType ? (
+        <Alert type="info" showIcon message="A Developer sees every page." />
+      ) : (
+        <>
+          <p className="access-hint">
+            How many pages of a scanned document this account sees in the ERMS viewer. Pages past the limit are cut on the server and never reach the browser. Document Portal
+            requesters follow the unit&rsquo;s limit instead, set in ERMS Settings.
+          </p>
+          <Radio.Group
+            value={form.pages.mode}
+            onChange={(e) => set({ pages: { mode: e.target.value, count: e.target.value === "custom" ? form.pages.count || 3 : null } })}
+            disabled={!isDeveloper}
+            className="access-list"
+          >
+            <AccessOption as={Radio} value="all" on={form.pages.mode === "all"} icon={<FileDoneOutlined />} name="All pages" description="Every page of every document. Accounts not set here see every page." />
+            <AccessOption as={Radio} value="limited" on={form.pages.mode === "limited"} icon={<ScissorOutlined />} name="Limited" description={`The limit of the unit the document belongs to — ${unitLimitText}.`} />
+            <AccessOption as={Radio} value="custom" on={form.pages.mode === "custom"} icon={<NumberOutlined />} name="Custom" description="A number of pages for this account only, whichever unit the document belongs to." />
+          </Radio.Group>
+          {form.pages.mode === "custom" && (
+            <div className="access-pages-count">
+              <span>Show the first</span>
+              <InputNumber
+                min={1}
+                max={MAX_PAGES}
+                precision={0}
+                value={form.pages.count}
+                disabled={!isDeveloper}
+                status={validPages(form.pages) ? undefined : "error"}
+                onChange={(v) => set({ pages: { mode: "custom", count: Number.isInteger(v) ? v : null } })}
+                aria-label="Number of pages"
+              />
+              <span>page{form.pages.count === 1 ? "" : "s"} of each document.</span>
+            </div>
+          )}
+          {isDeveloper && (
+            <div className="access-pages-all">
+              <span className="access-pages-all-text">
+                <TeamOutlined /> Use <b>{pagesLabel(form.pages)}</b> for every account, replacing each one&rsquo;s own setting.
+              </span>
+              <Popconfirm
+                title="Apply to every account?"
+                description={`Every account will see ${pagesLabel(form.pages)} in the ERMS viewer. Each account's own setting is replaced.`}
+                okText="Apply to all"
+                onConfirm={applyPagesToAll}
+                disabled={!validPages(form.pages)}
+              >
+                <Button icon={<TeamOutlined />} loading={applyingAll} disabled={!validPages(form.pages)}>
+                  Apply to all accounts
+                </Button>
+              </Popconfirm>
+            </div>
+          )}
+        </>
+      )}
+    </section>
+  );
+
   const automatic = automaticAccess({ ...account, permission: form.type, ermsUnit: form.unit, domains: form.modules }, veraAccess);
   const automaticTab = (
     <section>
@@ -506,6 +625,7 @@ const AccountPermission = ({ onClose, onPermissionsUpdate, userData }) => {
   const heldProvinces = allAccess ? "all" : PROVINCES.filter((p) => form.provinces[p.key] !== "none").length;
   const heldActions = developerType ? "all" : CAPABILITIES.filter((c) => form.caps[c.key]).length;
   const heldStorage = developerType ? "all" : canHoldStorage ? form.storage.length : 0;
+  const heldPages = developerType || form.pages.mode === "all" ? "all" : form.pages.mode === "limited" ? "unit" : form.pages.count ?? "?";
   const tabLabel = (icon, label, count, edited) => (
     <span className={`access-tab${edited ? " access-tab-edited" : ""}`}>
       {icon}
@@ -544,6 +664,7 @@ const AccountPermission = ({ onClose, onPermissionsUpdate, userData }) => {
           { key: "provinces", label: tabLabel(<EnvironmentOutlined />, "Provinces", heldProvinces, changed.provinces), children: provincesTab },
           { key: "actions", label: tabLabel(<ToolOutlined />, "Actions", heldActions, changed.caps), children: actionsTab },
           { key: "storage", label: tabLabel(<CloudServerOutlined />, "Storage", heldStorage, changed.storage), children: storageTab },
+          { key: "pages", label: tabLabel(<FileTextOutlined />, "Document pages", heldPages, changed.pages), children: pagesTab },
           { key: "automatic", label: tabLabel(<InfoCircleOutlined />, "Automatic"), children: automaticTab },
         ]}
       />
@@ -551,7 +672,7 @@ const AccountPermission = ({ onClose, onPermissionsUpdate, userData }) => {
       <div className="footer-actions">
         {dirty && <Text type="warning" className="access-unsaved">Unsaved changes</Text>}
         <Button onClick={onClose}>{dirty ? "Cancel" : "Close"}</Button>
-        <Button type="primary" onClick={save} loading={saving} disabled={!dirty || !canEdit}>Save access</Button>
+        <Button type="primary" onClick={save} loading={saving} disabled={!dirty || !canEdit || !validPages(form.pages)}>Save access</Button>
       </div>
     </div>
     </ConfigProvider>

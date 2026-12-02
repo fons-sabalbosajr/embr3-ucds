@@ -127,6 +127,7 @@ async function createUser(req, res) {
 }
 
 const { ObjectId } = require('../config/db');
+const documentPages = require('../services/documentPages');
 
 // Fields a client may never write through a profile/user update. `password` is
 // the important one: clients receive user documents and send them back intact,
@@ -137,7 +138,7 @@ const PROTECTED_USER_FIELDS = ['_id', 'password', 'resetToken', 'resetTokenExpir
 // capabilities, provinces), each with its own check. A details edit must not
 // be a back door to any of them.
 const ACCESS_FIELDS = [
-  'permission', 'domains', 'capabilities', 'nasContainers', 'assignedYears', 'isDemo', 'ermsUnit',
+  'permission', 'domains', 'capabilities', 'nasContainers', 'assignedYears', 'isDemo', 'ermsUnit', 'documentPages',
   'canAccessRangePicker', 'canGenerateData', 'canManageData', 'canViewAdminPanel', 'canViewDataHistory', 'canRemoveMenuItems',
   'aurora', 'bataan', 'bulacan', 'nuevaEcija', 'pampanga', 'tarlac', 'zambales',
 ];
@@ -431,6 +432,45 @@ async function setUserYears(req, res) {
 }
 
 /**
+ * PUT /api/users/:id/document-pages — how many pages of a scanned document
+ * this account sees in the ERMS viewer: { mode: "all" | "limited" | "custom",
+ * count } (services/documentPages). The Developer's to set.
+ */
+async function setUserDocumentPages(req, res) {
+  try {
+    await connectToMongo();
+    const { id } = req.params;
+    if (!ObjectId.isValid(id)) return res.status(400).json({ error: 'Invalid user ID' });
+    const { value, error } = documentPages.clean(req.body);
+    if (error) return res.status(400).json({ error });
+    const result = await collections.users.updateOne({ _id: new ObjectId(id) }, { $set: { documentPages: value } });
+    if (result.matchedCount === 0) return res.status(404).json({ error: 'User not found' });
+    return res.json({ documentPages: value });
+  } catch (error) {
+    console.error('Error setting document pages:', error);
+    return res.status(500).json({ error: 'Internal Server Error' });
+  }
+}
+
+/**
+ * PUT /api/users/document-pages/all — the same setting for every account at
+ * once (the Developer's own accounts too: a Developer sees every page
+ * whatever it says). Replies with how many accounts it reached.
+ */
+async function setAllDocumentPages(req, res) {
+  try {
+    await connectToMongo();
+    const { value, error } = documentPages.clean(req.body);
+    if (error) return res.status(400).json({ error });
+    const result = await collections.users.updateMany({}, { $set: { documentPages: value } });
+    return res.json({ documentPages: value, accounts: result.matchedCount });
+  } catch (error) {
+    console.error('Error setting document pages for every account:', error);
+    return res.status(500).json({ error: 'Internal Server Error' });
+  }
+}
+
+/**
  * PUT /api/profile/theme — the signed-in person's own look: light or dark,
  * the accent, the density, the tinted sider. Stored on the account so it
  * follows them to any device; the browser keeps a copy for the sign-in
@@ -469,7 +509,7 @@ async function setMyTheme(req, res) {
 }
 void THEME_ACCENTS;
 
-module.exports = { updateUserAvatar, createUser, updateUserById, updateProfile, approveSignUp, rejectSignUp, setUserType, setUserDomains, setUserErmsUnit, listUserTypes, deleteUser, setUserYears, setMyTheme };
+module.exports = { updateUserAvatar, createUser, updateUserById, updateProfile, approveSignUp, rejectSignUp, setUserType, setUserDomains, setUserErmsUnit, listUserTypes, deleteUser, setUserYears, setMyTheme, setUserDocumentPages, setAllDocumentPages };
  
 // ---- Additional Users GET endpoints migrated from server.js ----
 async function getUsers(req, res) {

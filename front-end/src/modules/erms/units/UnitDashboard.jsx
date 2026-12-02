@@ -86,7 +86,7 @@ const UnitDashboard = () => {
   ];
 
   return (
-    <Space direction="vertical" size={16} style={{ width: "100%" }}>
+    <Space direction="vertical" size={16} style={{ width: "100%" }} className="eu-dashboard">
       {/* At the top: the page's header, what needs attention and the counts on
           the left; the Bulletin — announcements and version updates — at the
           upper right, from the top of the page down to the counts, as on the

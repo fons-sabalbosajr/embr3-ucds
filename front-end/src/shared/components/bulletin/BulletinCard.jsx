@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { Button, Card, Carousel, Empty, Modal, Tabs, Tag, Tooltip, Typography } from "antd";
 import {
   AppstoreOutlined,
@@ -20,9 +20,14 @@ import { API_BASE_URL } from "../../../config/api";
 import { RELEASE_NOTES } from "../../releaseNotes";
 import { RELEASE } from "../../appVersion";
 import { useHolidayOn } from "../../../components/holiday/useHolidayOn";
+import { usePrefersReducedMotion } from "../../../components/holiday/useHolidaySeason";
 import "./bulletincard.css";
 
 const { Text, Paragraph } = Typography;
+
+// The header's snow: the sider's snowfall (components/holiday/HolidayDecor),
+// fetched only in season.
+const Snowfall = lazy(() => import("react-snowfall"));
 
 // ---------------------------------------------------------------------------
 // The Bulletin (1 Dec 2026): announcements and version updates, each on a tab
@@ -36,7 +41,8 @@ const { Text, Paragraph } = Typography;
 // an account that may not read them sees the version updates.
 //
 // From December 1 to January 6 (and while the switch is on) it dresses for
-// Christmas: a garland along its top and a greeting (components/holiday).
+// Christmas: a string of lights along its top and the greeting in its header
+// (components/holiday).
 // ---------------------------------------------------------------------------
 
 const ICONS = {
@@ -55,11 +61,13 @@ const ICONS = {
 // The tiles' colours, in turn.
 const TONES = ["blue", "cyan", "geekblue", "purple", "green", "orange", "magenta", "volcano"];
 // Tiles to a slide: two, or — when the card fills the space beside the
-// dashboard's header and tiles (`fill`) — as many as its height holds, two
-// at the least and three at the most.
-const TILE_HEIGHT = 84; // a compact tile (one-line subtitle) in the filling card
-const SLIDE_GAP = 10;
-const DOTS = 22;
+// dashboard's header and tiles (`fill`, on a wide screen) — as many as its
+// height holds, one at the least and three at the most. The tiles of a slide
+// share its height, so the card ends level with the tiles beside it.
+const TILE_HEIGHT = 70; // the smallest a tile is drawn: one line of subtitle
+const SLIDE_GAP = 8;
+const DOTS = 20; // the slide's padding: 2px over the tiles, 18px under them for the dots
+const WIDE = "(min-width: 1200px)"; // where the card sits beside the tiles (antd xl)
 
 /**
  * A string of Christmas lights along the card's top edge: round bulbs, a bulb
@@ -77,23 +85,54 @@ function BulletinLights() {
   );
 }
 
-/** How many tiles fit the height of the element `ref` points to, watched as it changes. */
+/**
+ * Snow falling across the header, as in the sider: flakes of different sizes
+ * drifting on the wind (react-snowfall, a canvas the size of the header). Not
+ * drawn when the device asks for reduced motion.
+ */
+function HeaderSnow() {
+  const reducedMotion = usePrefersReducedMotion();
+  if (reducedMotion) return null;
+  return (
+    <span className="bl-head-snow" aria-hidden="true">
+      <Suspense fallback={null}>
+        <Snowfall snowflakeCount={28} radius={[0.6, 2.2]} speed={[0.3, 1]} wind={[-0.4, 0.9]} color="rgba(255, 255, 255, 0.9)" />
+      </Suspense>
+    </span>
+  );
+}
+
+/**
+ * How many tiles fit the height of the element `ref` points to, watched as it
+ * changes. Only on a wide screen: stacked under the tiles, the card's height
+ * comes from its tiles, so there is nothing to measure.
+ */
 function useTilesThatFit(ref, enabled, fallback) {
   const [count, setCount] = useState(fallback);
+  const [wide, setWide] = useState(() => typeof window !== "undefined" && !!window.matchMedia?.(WIDE).matches);
+  useEffect(() => {
+    const mq = window.matchMedia?.(WIDE);
+    if (!mq) return undefined;
+    const onChange = () => setWide(mq.matches);
+    mq.addEventListener?.("change", onChange);
+    return () => mq.removeEventListener?.("change", onChange);
+  }, []);
+  const on = enabled && wide;
   useEffect(() => {
     const el = ref.current;
-    if (!enabled || !el || typeof ResizeObserver === "undefined") return undefined;
+    if (!on || !el || typeof ResizeObserver === "undefined") return undefined;
     const measure = () => {
-      const nav = el.querySelector(".ant-tabs-nav")?.offsetHeight || 40;
+      const navEl = el.querySelector(".ant-tabs-nav");
+      const nav = navEl ? navEl.offsetHeight + (parseFloat(getComputedStyle(navEl).marginBottom) || 0) : 0;
       const room = el.clientHeight - nav - DOTS;
-      setCount(Math.max(2, Math.min(3, Math.floor((room + SLIDE_GAP) / (TILE_HEIGHT + SLIDE_GAP)))));
+      setCount(Math.max(1, Math.min(3, Math.floor((room + SLIDE_GAP) / (TILE_HEIGHT + SLIDE_GAP)))));
     };
     measure();
     const watch = new ResizeObserver(measure);
     watch.observe(el);
     return () => watch.disconnect();
-  }, [ref, enabled]);
-  return enabled ? count : fallback;
+  }, [ref, on]);
+  return on ? count : fallback;
 }
 
 const when = (iso) => {
@@ -175,11 +214,12 @@ function TileCarousel({ items, onOpen, empty, perSlide = 2 }) {
   if (!items.length) return <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description={empty} className="bl-empty" />;
   const slides = [];
   for (let i = 0; i < items.length; i += perSlide) slides.push(items.slice(i, i + perSlide));
+  const many = slides.length > 1;
   return (
-    <Carousel autoplay={slides.length > 1} autoplaySpeed={7000} pauseOnHover dots={{ className: "bl-dots" }} className="bl-carousel">
+    <Carousel autoplay={many} autoplaySpeed={7000} pauseOnHover dots={many ? { className: "bl-dots" } : false} className={`bl-carousel${many ? "" : " bl-single"}`}>
       {slides.map((slide, si) => (
         <div key={si}>
-          <div className="bl-slide">
+          <div className={`bl-slide bl-rows-${perSlide}`} style={{ "--bl-rows": perSlide }}>
             {slide.map((item, ti) => (
               <Tile key={item.id} item={item} tone={TONES[(si * perSlide + ti) % TONES.length]} onOpen={onOpen} />
             ))}
@@ -267,13 +307,13 @@ function BulletinWindow({ open, item, tone, holiday, onClose }) {
 }
 
 /**
- * `compact`: one announcement tile and one version-update tile, side by side
- * in the card body — no tabs, no carousel. Used in the dashboard's upper right
- * so the card's natural height matches the tiles beside it rather than
- * stretching the row.
+ * `compact`: no tabs — announcements, then the version updates, in one
+ * carousel.
  *
- * `fill`: the card takes the height of the space it is in (the dashboard's
- * upper right, beside its tiles) and shows one tile to a slide.
+ * `fill`: on a wide screen the card takes the height of the space it is in
+ * (a `.bl-slot` column: the dashboard's upper right, beside its header and
+ * tiles), top and bottom level with them, and shows as many tiles to a slide
+ * as that height holds. Stacked on a narrow screen it is an ordinary card.
  */
 const BulletinCard = ({ fill = false, compact = false }) => {
   const room = useRef(null);
@@ -305,15 +345,19 @@ const BulletinCard = ({ fill = false, compact = false }) => {
   const cardClass = `bl-card${fill ? " bl-fill" : ""}${compact ? " bl-compact" : ""}${holiday ? " holiday-card is-holiday" : ""}`;
   const cardHead = (
     <>
+      {holiday && <HeaderSnow />}
       <span className="bl-heading">
         <NotificationOutlined /> Bulletin
       </span>
     </>
   );
+  // In season the header carries the greeting (the garland hangs over it).
   const cardExtra = holiday ? (
-    <span className="bl-extra-greeting">
-      <GiftOutlined /> Happy Holidays!
-    </span>
+    <Tooltip title="Season's greetings from EMB Region III">
+      <span className="bl-extra-greeting">
+        <GiftOutlined /> Maligayang Pasko!
+      </span>
+    </Tooltip>
   ) : (
     <Tooltip title="The version running now">
       <Tag color="green" bordered={false} style={{ marginInlineEnd: 0 }}>
@@ -322,14 +366,16 @@ const BulletinCard = ({ fill = false, compact = false }) => {
     </Tooltip>
   );
 
-  // --- Compact mode: single-tile slideshow, announcements then releases ----
+  // --- Compact mode: no tabs, announcements then releases ---------------------
   if (compact) {
     // All items in one list so the carousel cycles through everything continuously.
     const allItems = [...posts, ...releases];
     return (
       <Card className={cardClass} title={cardHead} extra={cardExtra}>
         {holiday && <BulletinLights />}
-        <TileCarousel items={allItems} onOpen={open} empty="Nothing to show yet." perSlide={2} />
+        <div className="bl-feed" ref={room}>
+          <TileCarousel items={allItems} onOpen={open} empty="Nothing to show yet." perSlide={perSlide} />
+        </div>
         <BulletinWindow open={Boolean(opened)} item={opened?.item} tone={opened?.tone} holiday={holiday} onClose={() => setOpened(null)} />
       </Card>
     );
@@ -339,16 +385,7 @@ const BulletinCard = ({ fill = false, compact = false }) => {
   return (
     <Card className={cardClass} title={cardHead} extra={cardExtra}>
       {holiday && <BulletinLights />}
-      {holiday && (
-        <div className="bl-xmas" aria-label="Season's greetings">
-          <GiftOutlined className="bl-xmas-icon" />
-          <span>
-            <strong>Maligayang Pasko!</strong> Season&apos;s greetings from EMB Region III.
-          </span>
-          <span className="bl-xmas-snow" aria-hidden="true" />
-        </div>
-      )}
-      <div className="bl-tabs-wrap" ref={room}>
+      <div className="bl-feed bl-tabs-wrap" ref={room}>
         <Tabs
           size="small"
           activeKey={activeTab}

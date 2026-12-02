@@ -415,12 +415,13 @@ const ErmsSettings = ({ unit: unitProp }) => {
       key: "pdf",
       label: <Space size={6}><FilePdfOutlined />PDF viewing</Space>,
       children: (
-        <Card size="small" title="How much of a document someone outside the unit sees">
-          <Form.Item name={["pdfViewing", "previewPageLimit"]} label="Pages shown in the viewer" extra="0 shows every page. With a limit, the document is cut on the server to its first pages — the rest never leave it — and the viewer shows the remaining pages blurred, with a button to ask for the whole document. It applies to the unit's staff and anyone viewing by approval; the Developer and administrators always see every page." style={{ marginBottom: 14 }}>
+        <Card size="small" title="How much of a document a requester sees">
+          <Form.Item name={["pdfViewing", "previewPageLimit"]} label="Pages shown to requesters" extra="0 shows every page. This is the unit's limit for Document Portal requesters: approving a request starts at these first pages, which the unit may widen. It also applies to any account set to “Limited” under User Accounts › Manage access › Document pages. With a limit, the document is cut on the server to its first pages — the rest never leave it." style={{ marginBottom: 14 }}>
             <InputNumber placeholder="0 = every page" min={0} max={500} disabled={!canEdit} suffix="pages" />
           </Form.Item>
           <Rule name={["pdfViewing", "blurWithheldPages"]} label="Show the withheld pages blurred, with a note to ask the unit" help="Off: the document simply ends at the limit."><Switch disabled={!canEdit} /></Rule>
-          <Rule name={["pdfViewing", "exemptUnit"]} label="Let the unit's own staff see every page" help="Off (the usual): the limit applies to everyone except the Developer, administrators and anyone given the whole document — the unit's own staff included."><Switch disabled={!canEdit} /></Rule>
+          {/* "Let the unit's own staff see every page" (pdfViewing.exemptUnit) is gone: each account's pages are set under Manage access > Document pages (server/services/documentPages). */}
+          <Alert type="info" showIcon style={{ marginBottom: 12 }} message="Staff accounts are set one by one" description="How many pages each account sees — every page, this limit, or a number of its own — is the Developer's to set under User Accounts › Manage access › Document pages. Accounts not set there see every page." />
           {/* Download, print and right-click save are always off in the viewer (shared/components/viewOnly), so there is no switch for them. */}
           <Alert type="info" showIcon style={{ marginTop: 4 }} message="Download, print and saving are always turned off" description="Every scanned document opens in a view-only viewer: no download or print button, no right-click save, and printing the page gives a blank sheet. Withheld pages show blurred, with a button to ask for the whole document." />
         </Card>

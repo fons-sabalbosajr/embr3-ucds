@@ -62,12 +62,12 @@ const Dashboard = () => {
   };
 
   return (
-    <Space direction="vertical" size={16} style={{ width: "100%" }}>
+    <Space direction="vertical" size={16} style={{ width: "100%" }} className="eu-dashboard">
       {/* At the top: the page's header, what needs attention and the register
           counted on the left; the Bulletin — announcements and version
           updates — at the upper right, from the top of the page down to the
           counts, as on the ERMS dashboards (1 Dec 2026). */}
-      <Row gutter={[12, 12]}>
+      <Row gutter={[12, 12]} align="stretch">
         <Col xs={24} xl={18}>
           <Space direction="vertical" size={16} style={{ width: "100%" }}>
             <UcdsHeader title="Universe Central DB"
@@ -115,8 +115,8 @@ const Dashboard = () => {
             </Row>
           </Space>
         </Col>
-        <Col xs={24} xl={6} style={{ alignSelf: "flex-start" }}>
-          <BulletinCard compact />
+        <Col xs={24} xl={6} className="bl-slot">
+          <BulletinCard fill compact />
         </Col>
       </Row>
 

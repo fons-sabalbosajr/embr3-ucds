@@ -1,11 +1,19 @@
 /* The Bulletin (BulletinCard.jsx): a compact card — announcements and version
-   updates on tabs, two tiles to a slide — and the window a tile opens. */
+   updates on tabs, tiles in a carousel — and the window a tile opens. */
 
+/* Header and body share one inset, so the heading lines up with the tiles. */
+.bl-card > .ant-card-head {
+  min-height: 48px;
+  padding: 0 14px;
+}
 .bl-card > .ant-card-body {
   display: flex;
   flex-direction: column;
   gap: 10px;
-  padding: 12px 16px 14px;
+  padding: 12px 14px 10px;
+}
+.bl-feed {
+  min-width: 0;
 }
 .bl-extra-greeting {
   display: inline-flex;
@@ -28,6 +36,9 @@ body[data-theme="dark"] .bl-extra-greeting {
 .bl-tabs > .ant-tabs-nav {
   margin-bottom: 8px !important;
 }
+.bl-tabs .ant-tabs-tab {
+  padding: 6px 0 8px;
+}
 .bl-count {
   margin-left: 4px;
   padding: 0 6px;
@@ -36,11 +47,16 @@ body[data-theme="dark"] .bl-extra-greeting {
   background: rgba(140, 140, 140, 0.16);
   font-variant-numeric: tabular-nums;
 }
+/* A slide: its tiles one under the other in a narrow card; side by side
+   when the card is wide (stacked under the dashboard's tiles). */
 .bl-slide {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-  padding: 2px 2px 22px; /* room for a tile's hover lift and for the dots */
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+  gap: 8px;
+  padding: 2px 2px 18px; /* room for a tile's hover lift and for the dots (DOTS in the .jsx) */
+}
+.bl-single .bl-slide {
+  padding-bottom: 2px; /* one slide: no dots */
 }
 .bl-empty {
   margin: 12px 0 !important;
@@ -57,6 +73,7 @@ body[data-theme="dark"] .bl-extra-greeting {
   font: inherit;
   color: inherit;
   cursor: pointer;
+  min-width: 0;
   border-radius: 10px;
   border: 1px solid rgba(140, 140, 140, 0.18);
   background: var(--ant-color-bg-container, #fff);
@@ -110,6 +127,7 @@ body[data-theme="dark"] .bl-tile {
   display: flex;
   align-items: center;
   gap: 8px;
+  min-width: 0;
   margin-top: 3px;
 }
 .bl-meta .ant-tag {
@@ -146,16 +164,34 @@ body[data-theme="dark"] .bl-tone-volcano { --bl-tone: #ff9c6e; }
   background: var(--bl-tone-bg);
 }
 
-/* The carousel's dots, in the theme's accent. */
+/* The carousel's dots: small pills in the theme's accent, the current one
+   longer. (Ant Design's own are 16–24px bars at 20% opacity, faint on white.) */
 .bl-carousel .bl-dots {
-  bottom: 2px !important;
+  bottom: 4px !important;
+  margin: 0 !important;
+  gap: 6px;
+}
+.bl-carousel .bl-dots li,
+.bl-carousel .bl-dots li.slick-active {
+  width: 6px !important;
+  height: 6px !important;
+  margin: 0 !important;
+  transition: width 0.25s;
+}
+.bl-carousel .bl-dots li.slick-active {
+  width: 18px !important;
 }
 .bl-carousel .bl-dots li button {
+  height: 6px !important;
+  border-radius: 3px !important;
   background: var(--eu-accent, #1677ff) !important;
-  opacity: 0.3;
+  opacity: 0.25 !important;
 }
 .bl-carousel .bl-dots li.slick-active button {
-  opacity: 1;
+  opacity: 1 !important;
+}
+.bl-carousel .bl-dots li::after {
+  display: none !important;
 }
 
 /* --- Christmas (December 1 to January 6) ------------------------------------ */
@@ -170,36 +206,20 @@ body[data-theme="dark"] .bl-tone-volcano { --bl-tone: #ff9c6e; }
   background: linear-gradient(110deg, #b91c1c 0%, #d62828 45%, #2f6b3a 100%);
   border-bottom-color: rgba(255, 255, 255, 0.2);
 }
-/* Snow layer: above the gradient, below the text. */
-.bl-card.is-holiday > .ant-card-head::after {
-  content: "";
+/* The snow (HeaderSnow): a canvas over the whole header — above the gradient,
+   below the heading and the greeting. It sits in the title, but the title and
+   its wrapper are not positioned, so it covers the header (which clips it to
+   its rounded corners). */
+.bl-card.is-holiday > .ant-card-head .bl-head-snow {
   position: absolute;
-  left: 0;
-  right: 0;
-  top: -40px;
-  height: calc(100% + 40px);
+  inset: 0;
+  z-index: 0;
   pointer-events: none;
-  z-index: 1;
-  background-image:
-    radial-gradient(2.5px 2.5px at  5% 30%, rgba(255,255,255,0.95), transparent),
-    radial-gradient(2px   2px   at 18% 70%, rgba(255,255,255,0.90), transparent),
-    radial-gradient(2.5px 2.5px at 32% 15%, rgba(255,255,255,0.95), transparent),
-    radial-gradient(2px   2px   at 48% 55%, rgba(255,255,255,0.85), transparent),
-    radial-gradient(2.5px 2.5px at 63% 25%, rgba(255,255,255,0.90), transparent),
-    radial-gradient(2px   2px   at 77% 65%, rgba(255,255,255,0.85), transparent),
-    radial-gradient(2.5px 2.5px at 90% 40%, rgba(255,255,255,0.90), transparent);
-  background-size: 100% 40px;
-  background-repeat: repeat;
-  will-change: transform;
-  animation: bl-snow 5s linear infinite;
 }
-@media (prefers-reduced-motion: reduce) {
-  .bl-card.is-holiday > .ant-card-head::after { animation: none; }
-}
-/* Head content (title + extra) stays above the snow. */
-.bl-card.is-holiday > .ant-card-head .ant-card-head-wrapper {
+.bl-card.is-holiday > .ant-card-head .ant-card-head-title > .bl-heading,
+.bl-card.is-holiday > .ant-card-head .ant-card-extra {
   position: relative;
-  z-index: 2;
+  z-index: 1;
 }
 .bl-card.is-holiday > .ant-card-head .bl-heading,
 .bl-card.is-holiday > .ant-card-head .ant-card-head-title {
@@ -212,48 +232,11 @@ body[data-theme="dark"] .bl-tone-volcano { --bl-tone: #ff9c6e; }
 .bl-card.is-holiday .bl-extra-greeting .anticon {
   color: #ffd166;
 }
-.bl-xmas {
-  position: relative;
-  overflow: hidden;
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 7px 10px;
-  border-radius: 9px;
-  font-size: 12px;
-  color: #fff;
-  background: linear-gradient(110deg, #b91c1c 0%, #d62828 45%, #2f6b3a 100%);
+/* The lights hang over the header's top: its text sits a little lower. */
+.bl-card.is-holiday > .ant-card-head {
+  min-height: 52px;
+  padding-top: 6px;
 }
-.bl-xmas-icon {
-  font-size: 15px;
-  color: #ffd166;
-}
-/* A light fall of snow over the greeting: a 40px tile of flakes, repeated,
-   moved by transform (composited by the browser) — animating the background
-   position repainted the strip on every frame. */
-.bl-xmas-snow {
-  position: absolute;
-  left: 0;
-  right: 0;
-  top: -40px;
-  height: calc(100% + 40px);
-  pointer-events: none;
-  background-image: radial-gradient(2px 2px at 12% 30%, rgba(255, 255, 255, 0.9), transparent), radial-gradient(1.5px 1.5px at 35% 75%, rgba(255, 255, 255, 0.8), transparent),
-    radial-gradient(2px 2px at 58% 20%, rgba(255, 255, 255, 0.9), transparent), radial-gradient(1.5px 1.5px at 76% 60%, rgba(255, 255, 255, 0.8), transparent),
-    radial-gradient(2px 2px at 92% 40%, rgba(255, 255, 255, 0.9), transparent);
-  background-size: 100% 40px;
-  background-repeat: repeat;
-  will-change: transform;
-  animation: bl-snow 6s linear infinite;
-}
-@keyframes bl-snow {
-  from { transform: translateY(0); }
-  to { transform: translateY(40px); }
-}
-@media (prefers-reduced-motion: reduce) {
-  .bl-xmas-snow { animation: none; }
-}
-
 /* The string of lights (BulletinLights): the wire, a dip every 30px, drawn
    once and repeated; a bulb hangs from each dip and twinkles (opacity only,
    which the browser composites). */
@@ -429,57 +412,47 @@ body[data-theme="dark"] .bl-window-greeting {
   color: #ff7875;
 }
 
-/* --- Compact mode (dashboard sidebar — single-tile slideshow) ----------------
-   One tile per slide, auto-rotating, no tabs, no holiday banner. The card's
-   natural height stays below the left column's tiles. */
-.bl-compact > .ant-card-body {
-  padding: 8px 12px 10px;
-}
-/* Smaller tile: tighter padding, reduced font sizes. */
+/* --- Compact mode (no tabs) ---------------------------------------------------
+   Smaller tiles: tighter padding, reduced font sizes — also the filling card's
+   on a wide screen (below), so two fit beside the dashboard's tiles. */
 .bl-compact .bl-tile {
   padding: 9px 11px;
   align-items: center;
   gap: 10px;
 }
 .bl-compact .bl-icon {
-  width: 28px;
-  height: 28px;
-  font-size: 13px;
-  border-radius: 7px;
+  width: 30px;
+  height: 30px;
+  font-size: 14px;
+  border-radius: 8px;
 }
 .bl-compact .bl-title {
-  font-size: 12px;
+  font-size: 12.5px;
 }
 .bl-compact .bl-subtitle {
-  font-size: 11px;
+  font-size: 11.5px;
   -webkit-line-clamp: 1;
   line-clamp: 1;
 }
-.bl-compact .bl-meta {
-  margin-top: 2px;
-}
 .bl-compact .bl-meta .ant-tag {
-  font-size: 10px;
-  line-height: 16px;
+  font-size: 10.5px;
+  line-height: 17px;
 }
 .bl-compact .bl-date {
-  font-size: 10.5px;
+  font-size: 11px;
 }
-/* Slide padding just for the dots row (no vertical breathing room needed). */
-.bl-compact .bl-slide {
-  padding-bottom: 20px;
-}
-
 
 /* --- Filling the dashboard's upper right (BulletinCard fill) -------------------
    On a wide screen the card takes exactly the height of the page's header and
-   the tiles beside it, from the top of the page —
-   placed over its column, it never makes the row taller — and its tabs take
-   what is left under the heading. Stacked on a narrow screen, it is a card. */
+   the tiles beside it, from the top of the page down to the last row of tiles.
+   Placed over its column, it never makes the row taller; the tiles of a slide
+   share what is left under the heading (useTilesThatFit picks how many), so
+   its bottom is level with the tiles beside it. Stacked on a narrow screen it
+   is an ordinary card. */
 @media (min-width: 1200px) {
   .bl-slot {
     position: relative;
-    min-height: 372px; /* two tiles, whatever the height beside it */
+    min-height: 250px; /* the heading, the tabs and one tile, whatever is beside it */
   }
   .bl-slot > .bl-card.bl-fill {
     position: absolute;
@@ -487,51 +460,91 @@ body[data-theme="dark"] .bl-window-greeting {
     bottom: 0;
     left: 6px;
     right: 6px;
+    display: flex;
+    flex-direction: column;
   }
-}
-/* Not clipped: the lights hang over its top edge. Its tabs clip their own content. */
-.bl-card.bl-fill {
-  display: flex;
-  flex-direction: column;
-}
-.bl-card.bl-fill > .ant-card-head {
-  min-height: 42px;
-}
-.bl-card.bl-fill > .ant-card-body {
-  flex: 1 1 auto;
-  min-height: 0;
-  padding: 10px 14px 12px;
-  gap: 10px;
-}
-.bl-card.bl-fill .bl-xmas {
-  padding: 6px 12px;
-}
-/* The filling card's tiles: a line of subtitle, so two fit beside the tiles. */
-.bl-card.bl-fill .bl-tile {
-  padding: 10px 12px;
-  align-items: center;
-}
-.bl-card.bl-fill .bl-subtitle {
-  -webkit-line-clamp: 1;
-  line-clamp: 1;
-}
-.bl-card.bl-fill .bl-tabs-wrap {
-  flex: 1 1 auto;
-  min-height: 0;
-  display: flex;
-  flex-direction: column;
-}
-.bl-card.bl-fill .bl-tabs {
-  flex: 1 1 auto;
-  min-height: 0;
-  display: flex;
-  flex-direction: column;
-}
-.bl-card.bl-fill .bl-tabs > .ant-tabs-nav {
-  margin-bottom: 6px !important;
-}
-.bl-card.bl-fill .bl-tabs > .ant-tabs-content-holder {
-  flex: 1 1 auto;
-  min-height: 0;
-  overflow: hidden;
+  .bl-slot > .bl-card.bl-fill > .ant-card-body {
+    flex: 1 1 auto;
+    min-height: 0;
+  }
+  /* Every box from the body down to a slide takes the height it is given. */
+  .bl-slot > .bl-fill .bl-feed,
+  .bl-slot > .bl-fill .bl-tabs {
+    flex: 1 1 auto;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+  }
+  .bl-slot > .bl-fill .bl-tabs > .ant-tabs-content-holder {
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow: hidden;
+  }
+  .bl-slot > .bl-fill .ant-tabs-content,
+  .bl-slot > .bl-fill .ant-tabs-tabpane-active,
+  .bl-slot > .bl-fill .ant-carousel,
+  .bl-slot > .bl-fill .slick-slider,
+  .bl-slot > .bl-fill .slick-list,
+  .bl-slot > .bl-fill .slick-track,
+  .bl-slot > .bl-fill .slick-slide,
+  .bl-slot > .bl-fill .slick-slide > div,
+  .bl-slot > .bl-fill .slick-slide > div > div {
+    height: 100%;
+  }
+  .bl-slot > .bl-fill .ant-carousel {
+    flex: 1 1 auto;
+    min-height: 0;
+  }
+  /* The slide's rows: as many as the slide holds, sharing its height; a last
+     slide with fewer tiles keeps them the same size as the others. */
+  .bl-slot > .bl-fill .bl-slide {
+    height: 100%;
+    box-sizing: border-box;
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: repeat(var(--bl-rows, 2), minmax(0, 1fr));
+  }
+  .bl-slot > .bl-fill .bl-tabs > .ant-tabs-nav {
+    margin-bottom: 6px !important;
+  }
+  .bl-slot > .bl-fill .bl-tabs .ant-tabs-tab {
+    padding: 2px 0 7px;
+  }
+  .bl-slot > .bl-fill .bl-tile {
+    padding: 8px 11px;
+    align-items: center;
+    gap: 10px;
+    overflow: hidden;
+  }
+  .bl-slot > .bl-fill .bl-icon {
+    width: 30px;
+    height: 30px;
+    font-size: 14px;
+    border-radius: 8px;
+  }
+  .bl-slot > .bl-fill .bl-title {
+    font-size: 12.5px;
+  }
+  .bl-slot > .bl-fill .bl-subtitle {
+    font-size: 11.5px;
+    -webkit-line-clamp: 1;
+    line-clamp: 1;
+  }
+  .bl-slot > .bl-fill .bl-meta .ant-tag {
+    font-size: 10.5px;
+    line-height: 17px;
+  }
+  .bl-slot > .bl-fill .bl-date {
+    font-size: 11px;
+  }
+  .bl-slot > .bl-fill .bl-meta {
+    margin-top: 1px;
+  }
+  /* A slide of one tile has room for two lines of subtitle. */
+  .bl-slot > .bl-fill .bl-rows-1 .bl-subtitle {
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
+  }
+  .bl-slot > .bl-fill .bl-empty {
+    margin: auto 0 !important;
+  }
 }

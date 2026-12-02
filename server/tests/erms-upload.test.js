@@ -232,7 +232,7 @@ describe.skipIf(!shareReachable)('uploading a scan to the share', () => {
     expect((await planning.get('/api/erms/units/legal/browse')).status).toBe(403);
   });
 
-  it("limits the Records Unit's own clerk to the first pages, watermarked with the app's name and the date", async () => {
+  it("limits a clerk set to the unit's limit to the first pages, watermarked with the app's name and the date", async () => {
     const { PDFDocument } = require('pdf-lib');
     const settings = require('../modules/erms/services/unitSettingsService.js');
     const four = await PDFDocument.create();
@@ -240,6 +240,9 @@ describe.skipIf(!shareReachable)('uploading a scan to the share', () => {
     const bytes = Buffer.from(await four.save());
     const saved = await settings.forUnit('records');
     await settings.save('records', { pdfViewing: { previewPageLimit: 2, blurWithheldPages: true, exemptUnit: false }, privacy: { watermarkViewer: true } }, { username: 'test' });
+    // The unit's limit reaches an account only when Manage access sets it to
+    // "limited" (services/documentPages); with no setting it sees every page.
+    await collections.users.updateOne({ username: RECORDS }, { $set: { documentPages: { mode: 'limited' } } });
     try {
       const up = await records
         .post('/api/erms/records/upload')
@@ -266,7 +269,15 @@ describe.skipIf(!shareReachable)('uploading a scan to the share', () => {
       expect(preview.headers['x-document-pages-shown']).toBe('2');
       // Only the first two pages leave the server.
       expect((await PDFDocument.load(preview.body)).getPageCount()).toBe(2);
+
+      // A number of its own instead of the unit's, at once (read from the account each request)…
+      await collections.users.updateOne({ username: RECORDS }, { $set: { documentPages: { mode: 'custom', count: 3 } } });
+      expect((await records.get(`/api/erms/records/${encodeURIComponent(serialNo)}/file`)).body.viewing.pageLimit).toBe(3);
+      // …and every page with no setting, whatever the unit's limit.
+      await collections.users.updateOne({ username: RECORDS }, { $unset: { documentPages: '' } });
+      expect((await records.get(`/api/erms/records/${encodeURIComponent(serialNo)}/file`)).body.viewing.pageLimit).toBe(0);
     } finally {
+      await collections.users.updateOne({ username: RECORDS }, { $unset: { documentPages: '' } });
       await settings.save('records', saved, { username: 'test' });
     }
   });

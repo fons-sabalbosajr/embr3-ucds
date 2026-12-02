@@ -38,15 +38,15 @@ const DEFAULT_UNIT = Object.freeze({
     hideProponentFromRequesters: false,
   },
   pdfViewing: {
-    // 0 means every page. With a limit, it applies to the people who use
-    // the documents — the unit's own staff and anyone viewing by approval —
-    // not to the Developer or administrators, and not to someone granted
-    // the whole document. (It used to exempt the unit's own staff unless
-    // "applyToUnit" was set, so the limit reached almost nobody: a Legal
-    // document is only ever opened by Legal staff.)
+    // 0 means every page. The unit's limit for Document Portal requesters
+    // (an approval starts at these first pages), and for any account set to
+    // "limited" under Manage access > Document pages. Accounts otherwise see
+    // every page, or a number set on the account (services/documentPages,
+    // 2 Dec 2026).
     previewPageLimit: 0,
     blurWithheldPages: true,
-    // Let the unit's own staff see every page all the same.
+    // Superseded by the account's own setting (services/documentPages); kept
+    // so stored settings still read.
     exemptUnit: false,
     applyToUnit: false, // superseded by exemptUnit; kept so stored settings still read
     hideToolbar: true,

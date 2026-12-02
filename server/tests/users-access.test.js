@@ -87,3 +87,34 @@ describe('account details', () => {
     expect((await enc.put(`/api/users/${encoder._id}`).send({ designation: 'Boss' })).status).toBe(403);
   });
 });
+
+describe('document pages', () => {
+  // Pages of a scanned document an account sees in the ERMS viewer
+  // (services/documentPages). The Developer's to set, per account or for all.
+  it('lets a Developer set an account to all, limited or custom pages, and refuses a bad setting', async () => {
+    const dev = await signIn(DEV);
+    const custom = await dev.put(`/api/users/${encoder._id}/document-pages`).send({ mode: 'custom', count: 5 });
+    expect(custom.status).toBe(200);
+    expect((await collections.users.findOne({ _id: encoder._id })).documentPages).toEqual({ mode: 'custom', count: 5 });
+
+    const limited = await dev.put(`/api/users/${encoder._id}/document-pages`).send({ mode: 'limited', count: 5 });
+    expect(limited.status).toBe(200);
+    expect((await collections.users.findOne({ _id: encoder._id })).documentPages).toEqual({ mode: 'limited' });
+
+    expect((await dev.put(`/api/users/${encoder._id}/document-pages`).send({ mode: 'custom', count: 0 })).status).toBe(400);
+    expect((await dev.put(`/api/users/${encoder._id}/document-pages`).send({ mode: 'some' })).status).toBe(400);
+    // Applying to every account checks the setting the same way.
+    expect((await dev.put('/api/users/document-pages/all').send({ mode: 'custom' })).status).toBe(400);
+  });
+
+  it('is not set by anyone but a Developer, nor through the details edit', async () => {
+    const enc = await signIn(ENC);
+    expect((await enc.put(`/api/users/${encoder._id}/document-pages`).send({ mode: 'all' })).status).toBe(403);
+    expect((await enc.put('/api/users/document-pages/all').send({ mode: 'all' })).status).toBe(403);
+
+    const dev = await signIn(DEV);
+    const before = (await collections.users.findOne({ _id: encoder._id })).documentPages;
+    expect((await dev.put(`/api/users/${encoder._id}`).send({ documentPages: { mode: 'custom', count: 1 } })).status).toBe(200);
+    expect((await collections.users.findOne({ _id: encoder._id })).documentPages).toEqual(before);
+  });
+});

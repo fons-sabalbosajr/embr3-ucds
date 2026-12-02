@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Alert, Badge, Button, Card, Checkbox, DatePicker, Drawer, Empty, Form, Input, Modal, Radio, Select, Space, Switch, Table, Tabs, Tag, Tooltip, Typography } from "antd";
 import { CalendarOutlined, CheckOutlined, CloseOutlined, DownloadOutlined, FileProtectOutlined, MessageOutlined, SettingOutlined, StopOutlined } from "@ant-design/icons";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -115,6 +115,16 @@ function DecideModal({ request, durations, onClose }) {
     if (request) form.setFieldsValue({ minutes: request.desiredMinutes, allPages: true, pages: "", note: "" });
   }, [request, form]);
 
+  // The unit's page limit is for requesters (ERMS Settings > PDF viewing): a
+  // longer document starts on "only pages 1–N", which the unit may widen.
+  const limit = count?.requesterLimit > 0 && count?.pages > count.requesterLimit ? count.requesterLimit : 0;
+  const limitApplied = useRef(null);
+  useEffect(() => {
+    if (!request || !limit || limitApplied.current === request.id) return;
+    limitApplied.current = request.id;
+    form.setFieldsValue({ allPages: false, pages: limit === 1 ? "1" : `1-${limit}` });
+  }, [request, limit, form]);
+
   const decide = useMutation({
     mutationFn: decideRequest,
     onSuccess: (r) => {
@@ -189,7 +199,7 @@ function DecideModal({ request, durations, onClose }) {
                   { required: true, message: "List the pages, for example 1-3, 5." },
                   { pattern: /^\s*\d+(\s*-\s*\d+)?(\s*,\s*\d+(\s*-\s*\d+)?)*\s*$/, message: "Pages and ranges separated by commas, for example 1-3, 5, 8-10." },
                 ]}
-                extra="Pages not listed are never sent to their browser."
+                extra={limit ? `Starts at the first ${limit} page${limit === 1 ? "" : "s"}, the unit's limit for requesters (ERMS Settings › PDF viewing). Pages not listed are never sent to their browser.` : "Pages not listed are never sent to their browser."}
               >
                 <Input placeholder="e.g. 1-3, 5, 8-10" />
               </Form.Item>

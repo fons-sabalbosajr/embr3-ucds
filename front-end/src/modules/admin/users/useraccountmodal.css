@@ -1,19 +1,49 @@
-/* Account Details dialog: a header strip with the person, then tabs. */
+/* Account Details dialog (UserAccountModal.jsx): the person at the top, then
+   three tabs — Profile, Access, Activity — on a segmented bar. Each tab keeps
+   the same height, so the dialog does not jump when switching between them. */
 
 .account-modal {
+  --acc-line: rgba(128, 128, 128, 0.18);
+  --acc-soft: rgba(128, 128, 128, 0.06);
+  --acc-accent: var(--eu-accent, #1677ff);
+  --acc-surface: #fff; /* the dialog's background, under sticky parts */
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 14px;
 }
 
+body[data-theme="dark"] .account-modal {
+  --acc-surface: #1f1f1f;
+}
+
+/* --- The person ------------------------------------------------------------ */
 .account-hero {
   display: flex;
   align-items: center;
   gap: 16px;
-  padding: 4px 0 12px;
-  border-bottom: 1px solid rgba(128, 128, 128, 0.18);
+  padding: 16px 18px;
+  border-radius: 12px;
+  border: 1px solid var(--acc-line);
+  background: linear-gradient(120deg, rgba(22, 119, 255, 0.08), rgba(22, 119, 255, 0.02) 55%, transparent);
 }
-
+.account-hero-avatar {
+  position: relative;
+  flex: none;
+}
+/* Online / offline, as a dot on the photo. */
+.account-presence {
+  position: absolute;
+  right: 2px;
+  bottom: 2px;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: #bfbfbf;
+  box-shadow: 0 0 0 2.5px var(--acc-surface);
+}
+.account-presence.is-online {
+  background: #52c41a;
+}
 .account-hero-text {
   display: flex;
   flex-direction: column;
@@ -21,9 +51,191 @@
   min-width: 0;
   flex: 1 1 auto;
 }
+.account-hero-name.ant-typography {
+  margin: 0;
+  line-height: 1.25;
+}
+.account-hero-line {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.account-hero-line .ant-tag {
+  margin-inline-end: 0;
+}
+.account-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 12px;
+  opacity: 0.65;
+}
+.account-status::before {
+  content: "";
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #bfbfbf;
+}
+.account-status.is-online {
+  opacity: 1;
+  color: #389e0d;
+}
+.account-status.is-online::before {
+  background: #52c41a;
+}
+.account-hero-meta.ant-typography {
+  margin: 0;
+  font-size: 12.5px;
+}
 
-.account-hero-actions {
-  flex: 0 0 auto;
+/* --- Tabs: a segmented bar --------------------------------------------------- */
+.account-tabs > .ant-tabs-nav {
+  margin: 0 0 14px;
+  padding: 4px;
+  border-radius: 10px;
+  background: var(--acc-soft);
+}
+.account-tabs > .ant-tabs-nav::before {
+  display: none; /* no underline */
+}
+.account-tabs > .ant-tabs-nav .ant-tabs-ink-bar {
+  display: none;
+}
+.account-tabs > .ant-tabs-nav .ant-tabs-nav-list {
+  flex: 1 1 auto;
+}
+.account-tabs > .ant-tabs-nav .ant-tabs-tab {
+  flex: 1 1 0;
+  justify-content: center;
+  margin: 0 !important;
+  padding: 7px 12px;
+  border-radius: 8px;
+  font-weight: 500;
+  transition: background 0.2s, box-shadow 0.2s, color 0.2s;
+}
+.account-tabs > .ant-tabs-nav .ant-tabs-tab:not(.ant-tabs-tab-active):hover {
+  background: rgba(128, 128, 128, 0.08);
+}
+.account-tabs > .ant-tabs-nav .ant-tabs-tab-active {
+  background: var(--acc-surface);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.1), 0 1px 2px rgba(0, 0, 0, 0.06);
+}
+body[data-theme="dark"] .account-tabs > .ant-tabs-nav .ant-tabs-tab-active {
+  background: rgba(255, 255, 255, 0.1);
+  box-shadow: none;
+}
+.account-tabs > .ant-tabs-nav .ant-tabs-tab .anticon {
+  margin-inline-end: 6px;
+}
+.account-tab-count {
+  display: inline-block;
+  min-width: 20px;
+  margin-left: 4px;
+  padding: 0 6px;
+  border-radius: 10px;
+  font-size: 11px;
+  line-height: 18px;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+  background: rgba(128, 128, 128, 0.16);
+}
+.ant-tabs-tab-active .account-tab-count {
+  color: #fff;
+  background: var(--acc-accent);
+}
+/* Every tab the same height; a long one scrolls inside. */
+.account-tabs .ant-tabs-tabpane {
+  min-height: 380px;
+  max-height: min(58vh, 520px);
+  overflow-y: auto;
+  padding-right: 2px;
+}
+
+/* --- A tab's heading and footer ---------------------------------------------- */
+.account-pane {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.account-pane-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+.account-pane-title {
+  font-size: 14px;
+  font-weight: 600;
+}
+.account-pane-sub {
+  font-size: 12.5px;
+  opacity: 0.6;
+}
+.account-pane-foot {
+  position: sticky;
+  bottom: 0;
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  padding-top: 12px;
+  border-top: 1px solid var(--acc-line);
+  background: var(--acc-surface);
+}
+.account-unset {
+  font-style: italic;
+  opacity: 0.45;
+}
+
+/* --- Profile ----------------------------------------------------------------- */
+.account-fields {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+.account-field {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  min-width: 0;
+  padding: 12px 14px;
+  border-radius: 10px;
+  border: 1px solid var(--acc-line);
+}
+.account-field.is-wide {
+  grid-column: 1 / -1;
+}
+.account-field-icon {
+  flex: none;
+  width: 32px;
+  height: 32px;
+  border-radius: 8px;
+  display: grid;
+  place-items: center;
+  font-size: 15px;
+  color: var(--acc-accent);
+  background: rgba(22, 119, 255, 0.1);
+}
+.account-field-body {
+  min-width: 0;
+  flex: 1 1 auto;
+}
+.account-field-label {
+  font-size: 11.5px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  opacity: 0.55;
+}
+.account-field-value {
+  margin-top: 2px;
+  font-size: 14px;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+.account-field-value .ant-typography {
+  margin: 0;
 }
 
 .account-edit-grid {
@@ -31,21 +243,309 @@
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 0 16px;
 }
-
 .account-edit-grid .ant-form-item {
-  margin-bottom: 12px;
+  margin-bottom: 14px;
+}
+.account-edit-grid .ant-form-item.is-wide {
+  grid-column: 1 / -1;
+}
+.account-edit-grid .ant-input-prefix {
+  opacity: 0.45;
+  margin-inline-end: 8px;
 }
 
+/* --- Access ------------------------------------------------------------------ */
+.access-type {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 14px 16px;
+  border-radius: 10px;
+  border: 1px solid rgba(22, 119, 255, 0.25);
+  background: rgba(22, 119, 255, 0.05);
+}
+.access-type-icon {
+  flex: none;
+  width: 38px;
+  height: 38px;
+  border-radius: 10px;
+  display: grid;
+  place-items: center;
+  font-size: 18px;
+  color: var(--acc-accent);
+  background: rgba(22, 119, 255, 0.12);
+}
+.access-type-text {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+.access-type-label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-weight: 600;
+}
+.access-type-label .ant-tag {
+  margin-inline-end: 0;
+}
+.access-type-desc {
+  margin-top: 2px;
+  font-size: 12.5px;
+  opacity: 0.7;
+}
+
+/* Modules, years and storage side by side; provinces and capabilities across. */
+.access-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+}
+.access-card {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+  padding: 12px 14px;
+  border-radius: 10px;
+  border: 1px solid var(--acc-line);
+}
+.access-card.is-wide {
+  grid-column: 1 / -1;
+}
+.access-card.is-warning {
+  border-color: rgba(250, 140, 22, 0.55);
+  background: rgba(250, 140, 22, 0.05);
+}
+.access-card-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.access-card-icon {
+  font-size: 14px;
+  color: var(--acc-accent);
+}
+.access-card.is-warning .access-card-icon {
+  color: #d46b08;
+}
+.access-card-title {
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  opacity: 0.65;
+}
+.access-card-warning {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12.5px;
+  font-weight: 500;
+  color: #d46b08;
+}
+body[data-theme="dark"] .access-card-warning,
+body[data-theme="dark"] .access-card.is-warning .access-card-icon {
+  color: #ffc069;
+}
+.access-all {
+  font-weight: 500;
+}
+.access-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.access-tags .ant-tag {
+  margin: 0;
+  font-size: 12.5px;
+  padding: 1px 10px;
+}
+
+/* Granted (a green tick) or not (a grey dash, dimmed). */
+.access-list {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 7px;
+}
+.access-list.is-columns {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px 18px;
+}
+.access-granted {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 13px;
+  opacity: 0.45;
+}
+.access-granted.is-on {
+  opacity: 1;
+}
+.access-granted.is-on .anticon {
+  color: #52c41a;
+}
+
+/* The seven provinces, each with its level. */
+.access-provinces {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
+  gap: 8px;
+}
+.access-province {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  padding: 7px 10px;
+  border-radius: 8px;
+  border: 1px solid var(--acc-line);
+  border-left-width: 3px;
+}
+.access-province-name {
+  font-size: 13px;
+  font-weight: 500;
+}
+.access-province-level {
+  font-size: 11.5px;
+  opacity: 0.7;
+}
+.access-province.is-rw {
+  border-left-color: #1677ff;
+  background: rgba(22, 119, 255, 0.05);
+}
+.access-province.is-rw .access-province-level {
+  color: #1677ff;
+  opacity: 1;
+}
+.access-province.is-view {
+  border-left-color: #8c8c8c;
+}
+.access-province.is-none {
+  opacity: 0.45;
+  border-style: dashed;
+  border-left-style: solid;
+}
+body[data-theme="dark"] .access-province.is-rw .access-province-level {
+  color: #69b1ff;
+}
+
+.access-note {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  opacity: 0.6;
+}
+
+/* --- Activity ---------------------------------------------------------------- */
+.activity-days {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.activity-day-heading {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  padding: 2px 0 6px;
+  font-size: 11.5px;
+  font-weight: 600;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  opacity: 0.6;
+  background: var(--acc-surface);
+}
+.activity-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  border: 1px solid var(--acc-line);
+  border-radius: 10px;
+  overflow: hidden;
+}
+.activity-item {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 9px 14px;
+}
+.activity-item + .activity-item {
+  border-top: 1px solid var(--acc-line);
+}
+.activity-item:hover {
+  background: var(--acc-soft);
+}
+.activity-method {
+  flex: none;
+  width: 54px;
+  padding: 2px 0;
+  border-radius: 6px;
+  font-size: 11px;
+  font-weight: 600;
+  text-align: center;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+  color: #595959;
+  background: rgba(128, 128, 128, 0.12);
+}
+.activity-method.is-blue { color: #0958d9; background: rgba(22, 119, 255, 0.1); }
+.activity-method.is-green { color: #389e0d; background: rgba(82, 196, 26, 0.12); }
+.activity-method.is-orange { color: #d46b08; background: rgba(250, 140, 22, 0.12); }
+.activity-method.is-red { color: #cf1322; background: rgba(245, 34, 45, 0.1); }
+body[data-theme="dark"] .activity-method { color: rgba(255, 255, 255, 0.75); }
+body[data-theme="dark"] .activity-method.is-blue { color: #69b1ff; }
+body[data-theme="dark"] .activity-method.is-green { color: #95de64; }
+body[data-theme="dark"] .activity-method.is-orange { color: #ffc069; }
+body[data-theme="dark"] .activity-method.is-red { color: #ff7875; }
+.activity-main {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+.activity-action {
+  font-size: 13px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.activity-where {
+  font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+  font-size: 11.5px;
+  opacity: 0.55;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.activity-time {
+  flex: none;
+  font-size: 12px;
+  opacity: 0.6;
+  font-variant-numeric: tabular-nums;
+}
+.activity-empty-icon {
+  font-size: 40px;
+  opacity: 0.35;
+}
+
+/* --- Narrow screens ------------------------------------------------------------ */
 @media (max-width: 640px) {
   .account-hero {
+    padding: 14px;
+  }
+  .account-fields,
+  .account-edit-grid,
+  .access-grid,
+  .access-list.is-columns {
+    grid-template-columns: 1fr;
+  }
+  .access-type {
     flex-wrap: wrap;
   }
-
-  .account-hero-actions {
-    width: 100%;
+  .account-tabs > .ant-tabs-nav .ant-tabs-tab {
+    padding: 7px 6px;
   }
-
-  .account-edit-grid {
-    grid-template-columns: 1fr;
+  .account-tabs .ant-tabs-tabpane {
+    min-height: 0;
+    max-height: none;
   }
 }
