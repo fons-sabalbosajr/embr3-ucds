@@ -70,6 +70,16 @@ const { Text } = Typography;
 
 const TYPE_ICON = { developer: <CodeOutlined />, planning: <ApartmentOutlined />, records: <FolderOpenOutlined />, viewer: <FormOutlined />, admin: <SafetyCertificateOutlined /> };
 
+// The Legal Docket (modules/legal; server authorization.legalAccessOf): what the account may do there.
+const LEGAL_LEVELS = [
+  { value: "none", label: "No access", description: "The Legal Docket is not shown.", icon: <LockOutlined /> },
+  { value: "view", label: "View", description: "Reads the docket, its counts, the TC schedule and the year's tables.", icon: <EyeOutlined /> },
+  { value: "edit", label: "Encode", description: "Also opens cases (taking the next docket number), encodes them, runs VERA's check and fills the year's tables.", icon: <EditOutlined /> },
+  { value: "manage", label: "Manage", description: "Also the settings and lists, imports, VERA's fixes, removing cases, year containers and the year's tables.", icon: <SafetyCertificateOutlined /> },
+];
+/** The level an account holds when none is set: an ERMS User of the Legal Services Unit encodes; nobody else holds it. */
+const legalDefault = (type, unit) => (type === "records" && unit === "legal" ? "edit" : "none");
+
 const UNITS = [
   { value: "records", label: "Records Unit", icon: <FileProtectOutlined /> },
   { value: "legal", label: "Legal Services Unit", icon: <SafetyCertificateOutlined /> },
@@ -211,6 +221,7 @@ const AccountPermission = ({ onClose, onPermissionsUpdate, userData }) => {
         provinces: Object.fromEntries(PROVINCES.map(({ key }) => [key, current[key] === "readWrite" ? "readWrite" : current[key] === "view" ? "view" : "none"])),
         years: Array.isArray(current.assignedYears) ? current.assignedYears.map(Number) : [],
         pages: pagesOf(current),
+        legal: current.legalAccess || "default",
       };
       setAccount(current);
       setMe(meRes.data);
@@ -253,6 +264,7 @@ const AccountPermission = ({ onClose, onPermissionsUpdate, userData }) => {
       provinces: JSON.stringify(form.provinces) !== JSON.stringify(saved.provinces),
       years: !sameList(form.years, saved.years),
       pages: form.pages.mode !== saved.pages.mode || (form.pages.mode === "custom" && form.pages.count !== saved.pages.count),
+      legal: form.legal !== saved.legal,
     };
   }, [form, saved]);
   const dirty = Object.values(changed).some(Boolean);
@@ -278,6 +290,7 @@ const AccountPermission = ({ onClose, onPermissionsUpdate, userData }) => {
       if (changed.caps) await axios.patch(`${API_BASE_URL}/api/users/${email}/permissions`, form.caps, { withCredentials: true });
       if (changed.provinces) await axios.patch(`${API_BASE_URL}/api/users/${email}/province-permissions`, form.provinces, { withCredentials: true });
       if (changed.years) await put(`/api/users/${id}/years`, { years: form.years });
+      if (changed.legal && !allAccess) await put(`/api/users/${id}/legal-access`, { legalAccess: form.legal });
       if (changed.pages) await put(`/api/users/${id}/document-pages`, form.pages.mode === "custom" ? form.pages : { mode: form.pages.mode });
       setSaved(form);
       message.success("Access saved. It applies on the person's next request; a new account type, at their next sign-in.");
@@ -369,6 +382,28 @@ const AccountPermission = ({ onClose, onPermissionsUpdate, userData }) => {
         </div>
       </section>
     </div>
+  );
+
+  // The Legal Docket: a level of its own, whatever the account type; or the type's default.
+  const legalOwn = legalDefault(form.type, form.type === "records" ? form.unit || "records" : null);
+  const legalHeld = allAccess ? "manage" : form.legal === "default" ? legalOwn : form.legal;
+  const legalTab = (
+    <section>
+      <h4 className="access-heading"><FileProtectOutlined /> Legal Docket</h4>
+      {allAccess ? (
+        <Alert type="info" showIcon message={`A ${type.label} manages the Legal Docket.`} />
+      ) : (
+        <>
+          <p className="access-hint">The Legal Services Unit&rsquo;s docket of cases, below the Universe Central DB in the menu. Every year container and every province of the docket; the level decides what the account may do there.</p>
+          <Radio.Group value={form.legal} onChange={(e) => set({ legal: e.target.value })} disabled={!canEdit} className="access-list">
+            <AccessOption as={Radio} value="default" on={form.legal === "default"} icon={<IdcardOutlined />} name={`Follow the account type — ${LEGAL_LEVELS.find((l) => l.value === legalOwn)?.label}`} description="An ERMS User of the Legal Services Unit encodes; any other account has no access unless given a level here." />
+            {LEGAL_LEVELS.map((l) => (
+              <AccessOption key={l.value} as={Radio} value={l.value} on={form.legal === l.value} icon={l.icon} name={l.label} description={l.description} />
+            ))}
+          </Radio.Group>
+        </>
+      )}
+    </section>
   );
 
   const yearsTab = (
@@ -661,6 +696,7 @@ const AccountPermission = ({ onClose, onPermissionsUpdate, userData }) => {
         items={[
           { key: "type", label: tabLabel(<IdcardOutlined />, "Type & modules", undefined, changed.type || changed.unit || changed.modules), children: typeTab },
           { key: "years", label: tabLabel(<CalendarOutlined />, "Years", heldYears, changed.years), children: yearsTab },
+          { key: "legal", label: tabLabel(<FileProtectOutlined />, "Legal Docket", LEGAL_LEVELS.find((l) => l.value === legalHeld)?.label, changed.legal), children: legalTab },
           { key: "provinces", label: tabLabel(<EnvironmentOutlined />, "Provinces", heldProvinces, changed.provinces), children: provincesTab },
           { key: "actions", label: tabLabel(<ToolOutlined />, "Actions", heldActions, changed.caps), children: actionsTab },
           { key: "storage", label: tabLabel(<CloudServerOutlined />, "Storage", heldStorage, changed.storage), children: storageTab },

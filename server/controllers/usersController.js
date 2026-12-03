@@ -138,7 +138,7 @@ const PROTECTED_USER_FIELDS = ['_id', 'password', 'resetToken', 'resetTokenExpir
 // capabilities, provinces), each with its own check. A details edit must not
 // be a back door to any of them.
 const ACCESS_FIELDS = [
-  'permission', 'domains', 'capabilities', 'nasContainers', 'assignedYears', 'isDemo', 'ermsUnit', 'documentPages',
+  'permission', 'domains', 'capabilities', 'nasContainers', 'assignedYears', 'isDemo', 'ermsUnit', 'documentPages', 'legalAccess',
   'canAccessRangePicker', 'canGenerateData', 'canManageData', 'canViewAdminPanel', 'canViewDataHistory', 'canRemoveMenuItems',
   'aurora', 'bataan', 'bulacan', 'nuevaEcija', 'pampanga', 'tarlac', 'zambales',
 ];
@@ -309,6 +309,32 @@ async function deleteUser(req, res) {
  * type's own modules are stored as nothing at all, so that the account follows
  * its type if the default ever changes.
  */
+/**
+ * PUT /api/users/:id/legal-access — what the account may do in the Legal
+ * Docket: none | view | edit | manage, or `default` to follow its type (an
+ * ERMS User of the Legal Services Unit encodes; nobody else holds it). A
+ * Developer or Administrator manages it by type, so is not set here.
+ */
+async function setUserLegalAccess(req, res) {
+  const { LEGAL_LEVELS, canAccessAllYears } = require('../services/authorization');
+  try {
+    await connectToMongo();
+    const { id } = req.params;
+    if (!ObjectId.isValid(id)) return res.status(400).json({ error: 'Invalid user ID' });
+    const wanted = String(req.body?.legalAccess ?? '').trim().toLowerCase();
+    if (wanted !== 'default' && !LEGAL_LEVELS.includes(wanted)) return res.status(400).json({ error: 'Choose No access, View, Encode or Manage.' });
+    const account = await collections.users.findOne({ _id: new ObjectId(id) }, { projection: { permission: 1 } });
+    if (!account) return res.status(404).json({ error: 'User not found' });
+    if (canAccessAllYears(account)) return res.status(400).json({ error: 'This account type manages the Legal Docket already.' });
+    const stamp = { legalAccessUpdatedAt: new Date(), legalAccessUpdatedBy: req.session?.user?.username || 'unknown' };
+    await collections.users.updateOne({ _id: account._id }, wanted === 'default' ? { $set: stamp, $unset: { legalAccess: '' } } : { $set: { legalAccess: wanted, ...stamp } });
+    return res.json({ message: 'Legal Docket access updated', legalAccess: wanted });
+  } catch (error) {
+    console.error('Error setting Legal Docket access:', error);
+    return res.status(500).json({ error: 'Internal Server Error' });
+  }
+}
+
 async function setUserDomains(req, res) {
   const { DEFAULT_DOMAINS, DOMAINS, canAccessAllYears, normalizeDomains } = require('../services/authorization');
   try {
@@ -509,7 +535,7 @@ async function setMyTheme(req, res) {
 }
 void THEME_ACCENTS;
 
-module.exports = { updateUserAvatar, createUser, updateUserById, updateProfile, approveSignUp, rejectSignUp, setUserType, setUserDomains, setUserErmsUnit, listUserTypes, deleteUser, setUserYears, setMyTheme, setUserDocumentPages, setAllDocumentPages };
+module.exports = { updateUserAvatar, createUser, updateUserById, updateProfile, approveSignUp, rejectSignUp, setUserType, setUserDomains, setUserLegalAccess, setUserErmsUnit, listUserTypes, deleteUser, setUserYears, setMyTheme, setUserDocumentPages, setAllDocumentPages };
  
 // ---- Additional Users GET endpoints migrated from server.js ----
 async function getUsers(req, res) {

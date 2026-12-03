@@ -2,9 +2,9 @@ const express = require('express');
 const path = require('path');
 const fs = require('fs');
 const multer = require('multer');
-const { authenticateSession, requireDeveloper, requireRole } = require('../middleware/auth');
+const { authenticateSession, requireDeveloper, requireRole, requireYearManager } = require('../middleware/auth');
 const { logActivity } = require('../middleware/activityLog');
-const { updateUserAvatar, createUser, updateUserById, updateProfile, approveSignUp, rejectSignUp, getUsers, getUserDetails, getLoginStatus, getSignUps, getUserAvatar, generatePassword, getCurrentUser, getOnlineUsers, updateUserPermissionsByEmail, updateProvincePermissionsByEmail, removeSignUpUser, getRecentActivity, getSignInHistory, setUserType, setUserDomains, setUserErmsUnit, listUserTypes, deleteUser, setUserYears, setMyTheme, setUserDocumentPages, setAllDocumentPages } = require('../controllers/usersController');
+const { updateUserAvatar, createUser, updateUserById, updateProfile, approveSignUp, rejectSignUp, getUsers, getUserDetails, getLoginStatus, getSignUps, getUserAvatar, generatePassword, getCurrentUser, getOnlineUsers, updateUserPermissionsByEmail, updateProvincePermissionsByEmail, removeSignUpUser, getRecentActivity, getSignInHistory, setUserType, setUserDomains, setUserLegalAccess, setUserErmsUnit, listUserTypes, deleteUser, setUserYears, setMyTheme, setUserDocumentPages, setAllDocumentPages } = require('../controllers/usersController');
 
 const router = express.Router();
 
@@ -138,6 +138,8 @@ router.get('/api/users/types', authenticateSession, listUserTypes);
 router.put('/api/users/:id/type', authenticateSession, requireDeveloper, logActivity, setUserType);
 // The modules an account enters, beyond what its type gives. Developer only, like the type.
 router.put('/api/users/:id/domains', authenticateSession, requireDeveloper, logActivity, setUserDomains);
+// The Legal Docket: none, view, edit (encode) or manage — the Developer or an Administrator.
+router.put('/api/users/:id/legal-access', authenticateSession, requireYearManager, logActivity, setUserLegalAccess);
 // The ERMS unit ("System") an account works in. Developer only, like the type.
 router.put('/api/users/:id/erms-unit', authenticateSession, requireDeveloper, logActivity, setUserErmsUnit);
 // Pages of a scanned document an account sees in the ERMS viewer: every page,

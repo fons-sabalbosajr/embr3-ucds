@@ -50,6 +50,7 @@ router.get('/api/ucds/datasets/:key/rows', scoped, ctrl.rowsPage);
 router.get('/api/ucds/datasets/:key/values', scoped, ctrl.columnValues);
 router.post('/api/ucds/datasets/:key/rows', scoped, logActivity, ctrl.createRow);
 router.post('/api/ucds/datasets/:key/columns', scoped, logActivity, ctrl.createColumn);
+router.get('/api/ucds/datasets/:key/rows/:id', scoped, ctrl.getRow);
 router.put('/api/ucds/datasets/:key/rows/:id', scoped, logActivity, ctrl.updateRow);
 router.delete('/api/ucds/datasets/:key/rows/:id', scoped, logActivity, ctrl.deleteRow);
 
@@ -84,6 +85,8 @@ router.get('/api/ucds/datasets/:key/export.xlsx', scoped, expensiveLimiter, ctrl
 router.post('/api/ucds/datasets/:key/export.xlsx', scoped, expensiveLimiter, ctrl.exportXlsx);
 // Every row of a sheet, for the spreadsheet view; and refilling a table from a new Excel file.
 router.get('/api/ucds/datasets/:key/all', scoped, expensiveLimiter, ctrl.allRows);
+// A sheet's establishments with a place, for the map: small, kept by version, so not rate-limited as the whole sheet is.
+router.get('/api/ucds/datasets/:key/points', scoped, ctrl.sheetPoints);
 router.post('/api/ucds/datasets/:key/upload', scoped, expensiveLimiter, workbookUpload, logActivity, ctrl.replaceFromUpload);
 
 module.exports = router;

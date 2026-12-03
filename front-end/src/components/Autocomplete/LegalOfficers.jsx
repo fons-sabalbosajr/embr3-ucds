@@ -3,7 +3,7 @@ import { ConfigProvider, AutoComplete, Input } from "antd";
 import "./legalofficers.css";
 
 // Define the list of predefined industry types for autocomplete
-const LegalOfficersOptions = [
+export const LegalOfficersOptions = [
   { value: "Regional Director" },
   { value: "Atty. Gloria Diana Dulnuan" },
   { value: "Mr. Arnold Patrick Manalastas" },

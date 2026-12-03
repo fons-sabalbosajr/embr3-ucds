@@ -101,6 +101,27 @@
   font-size: 12px;
   opacity: 0.75;
 }
+/* One under the other, each named: "Date routed to IIS: 01/07/2026". */
+.ds-merged-labelled {
+  font-size: 12px;
+  line-height: 1.45;
+}
+.ds-merged-name {
+  opacity: 0.65;
+}
+.dataset-table .ds-cell-merged:has(.ds-merged-labels) {
+  -webkit-line-clamp: 6;
+  line-clamp: 6;
+}
+/* Table settings: a suggested merge, its columns, and its Add button. */
+.ds-settings-suggestion {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 4px 0;
+  border-bottom: 1px dashed rgba(128, 128, 128, 0.25);
+}
 /* Excel's checkboxes: shown, not clicked, in the table. */
 .ds-check {
   pointer-events: none;
@@ -414,4 +435,27 @@ body[data-theme="dark"] .ds-record .rf.is-viewing .rf-value {
   background: rgba(140, 140, 140, 0.14);
   opacity: 0.8;
   font-variant-numeric: tabular-nums;
+}
+
+/* A merged cell's part, on hover: its column as a small tag (datasetFormat PartTip). */
+.ds-part-tip .ant-tooltip-inner {
+  min-height: 0;
+  padding: 2px 8px;
+  border-radius: 10px;
+  font-size: 12px;
+  background: #2f9e44;
+}
+.ds-part-tip .ant-tooltip-arrow::before {
+  background: #2f9e44;
+}
+.ds-part-tip__tag b {
+  font-weight: 600;
+  opacity: 0.9;
+}
+.ds-merged-part,
+.ds-merged-labelled,
+.ds-merged-lead,
+.ds-merged-rest,
+.ds-chip {
+  cursor: help;
 }

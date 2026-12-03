@@ -408,7 +408,8 @@ function collector({ today = new Date(), maxSamples = 100 } = {}) {
         const b = buckets.get(groupOf.get(f.code));
         b.count += 1;
         for (const r of f.refs) b.refs.set(refKey(r), r);
-        b.samples.push({ sort_key: row.sort_key, title: row.title || row.name || '', province: row.province || '', detail: f.text, severity: f.severity, permit: f.label, law: f.refs.length ? citation(f.refs) : '' });
+        // `kind` and `code`: which permit and what is wrong, for the check's fix dialog.
+        b.samples.push({ sort_key: row.sort_key, title: row.title || row.name || '', province: row.province || '', detail: f.text, severity: f.severity, permit: f.label, kind: f.kind, code: f.code, law: f.refs.length ? citation(f.refs) : '' });
         // Keep the most serious, a bounded number.
         if (b.samples.length > maxSamples * 2) {
           b.samples.sort((x, y) => rank[x.severity] - rank[y.severity]);

@@ -39,6 +39,11 @@ const drop = (id) => {
   }
 };
 const layerOf = (id) => 1000 + Math.max(0, stack.indexOf(id)) * 2;
+// A window's dark mask stays under every window, whichever is in front (3 Dec
+// 2026). It used to rise with its window: the record's details, clicked to the
+// front, laid their mask — and their full-screen wrapper — over the scan
+// window beside them, which then took no clicks at all.
+const MASK_LAYER = 999;
 let lastId = 0;
 
 const FloatingModal = ({
@@ -161,7 +166,10 @@ const FloatingModal = ({
       mask={!floating && !minimized}
       zIndex={layer}
       maskClosable={false}
-      wrapClassName={floating || minimized ? "eu-float-wrap" : undefined}
+      // Every window lets clicks through its full-screen wrapper to what is
+      // under it; outside the windows, a masked one's mask (below them all)
+      // still keeps the page from being clicked.
+      wrapClassName="eu-float-wrap"
       destroyOnHidden={destroyOnHidden}
       modalRender={(node) => (
         <div style={{ transform: `translate(${pos.x}px, ${pos.y}px)` }} onPointerDownCapture={toFront}>
@@ -169,6 +177,7 @@ const FloatingModal = ({
         </div>
       )}
       styles={{
+        mask: { zIndex: MASK_LAYER },
         content: minimized
           ? { padding: "8px 12px" }
           : resizable

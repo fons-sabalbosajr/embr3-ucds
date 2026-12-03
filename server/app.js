@@ -134,7 +134,8 @@ const jsonParser = express.json({ limit: "2mb" });
 // One exception: a Planning Unit table's Excel export carries the table as the
 // page shows it (up to 10,000 rows), so its body may be larger.
 const exportParser = express.json({ limit: "20mb" });
-const EXPORT_PATH = /^\/api\/ucds\/custom-tables\/[^/]+\/export\.xlsx$/;
+// (The Legal Docket's year tables too: they are the same tables.)
+const EXPORT_PATH = /^\/api\/(ucds\/custom-tables|legal\/\d{4}\/tables)\/[^/]+\/export\.xlsx$/;
 app.use((req, res, next) => (!req.readable ? next() : EXPORT_PATH.test(req.path) ? exportParser(req, res, next) : jsonParser(req, res, next)));
 // General per-account budget for the API; the expensive tier is applied per
 // route where a request scans or aggregates a whole collection.
@@ -169,6 +170,9 @@ app.use(require("./routes/progressTrackerRoutes"));
 app.use(require("./routes/notificationRoutes"));
 // Universe Central DB › Register intake: ECCs filed in ERMS, for Planning to add with VERA.
 app.use(require("./routes/registerIntakeRoutes"));
+// The Legal Docket (modules/legal): the Legal Services Unit's cases, by year.
+// Before the ERMS availability guard: taking ERMS down does not close the docket.
+app.use(require("./modules/legal").routes);
 
 // Cross-domain routes. The establishment→records panel lives here rather than
 // in the ERMS module because it hangs off a UCDS screen and must keep working

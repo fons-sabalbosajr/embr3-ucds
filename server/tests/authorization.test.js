@@ -41,8 +41,10 @@ describe('roleOf', () => {
 
 describe('domainsOf', () => {
   it('defaults by role', () => {
-    expect(domainsOf({ permission: 'developer' })).toEqual(['ucds', 'erms', 'admin']);
-    expect(domainsOf({ permission: 'admin' })).toEqual(['ucds', 'erms', 'admin']);
+    // The Developer and the Administrator manage the Legal Docket (legalAccessOf),
+    // so its domain comes with their accounts (3 Dec 2026).
+    expect(domainsOf({ permission: 'developer' })).toEqual(['ucds', 'erms', 'admin', 'legal']);
+    expect(domainsOf({ permission: 'admin' })).toEqual(['ucds', 'erms', 'admin', 'legal']);
     // An ERMS User holds ERMS only: the Universe Central DB is the Planning
     // Unit's, and each ERMS unit has its own screens. The register lookup on
     // the record form reads UCDS through the ERMS module's own route.
@@ -56,7 +58,16 @@ describe('domainsOf', () => {
   });
 
   it('lets an explicit array narrow a user below their role default', () => {
-    expect(domainsOf({ permission: 'admin', domains: ['ucds'] })).toEqual(['ucds']);
+    // The Legal Docket follows the account's Legal Docket access, not the array.
+    expect(domainsOf({ permission: 'admin', domains: ['ucds'] })).toEqual(['ucds', 'legal']);
+    expect(domainsOf({ permission: 'planning', domains: ['ucds'] })).toEqual(['ucds']);
+  });
+
+  it('gives the Legal Docket to whoever has Legal Docket access, and only them', () => {
+    expect(domainsOf({ permission: 'records', ermsUnit: 'legal' })).toEqual(['erms', 'legal']);
+    expect(domainsOf({ permission: 'records', ermsUnit: 'laboratory' })).toEqual(['erms']);
+    expect(domainsOf({ permission: 'planning', legalAccess: 'view' })).toEqual(['ucds', 'legal']);
+    expect(domainsOf({ permission: 'planning', domains: ['ucds', 'legal'] })).toEqual(['ucds']);
   });
 
   it('ignores unknown domain names rather than trusting them', () => {

@@ -383,3 +383,8 @@ export const PROVINCE_LABEL = {
   zambales: "Zambales",
 };
 
+
+// The Legal Docket's case filed under a docket number (3 Dec 2026): the
+// firm, status, conference, PAB case and order, and whether this account may
+// open it in the Legal Docket.
+export const fetchLegalDocketCase = async (docketNo) => (await client.get("/units/legal/docket-case", { params: { docketNo } })).data;

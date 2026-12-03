@@ -12,6 +12,23 @@
 
 export const RELEASE_NOTES = [
   {
+    version: "v1.2.0",
+    date: "2026-12-03",
+    icon: "legal",
+    title: "The Legal Docket",
+    subtitle: "The Legal Services Unit's docket of cases, per year and province, connected to ERMS Legal and the Universe Central DB — with a live dashboard, the technical conference calendar and its reports.",
+    details: [
+      "Legal Docket: the 2026 docket by province, with the docket number given by the system, Google Drive case folders, merged columns, checkboxes, table settings per province and a spreadsheet view.",
+      "Dashboard, Cases and status, Violations and the TC schedule calendar — read again the moment anyone changes the docket. The presiding officer is alerted when a conference is about to start.",
+      "Connected to ERMS Legal by the docket number: a case lists the documents filed under it in ERMS, an ERMS document shows its case, and the upload form fills the firm from the docket.",
+      "The Universe Central DB shows a firm's Notices of Violation from the docket, and the docket's cases link to the register after a legal user approves the match.",
+      "User Accounts sets each account's Legal Docket access: none, view, encode or manage.",
+      "Post to Bulletin is redesigned, with a preview and a \"show until\" date; new announcements now appear on the Bulletin at once.",
+      "System Settings shows the application at a glance — its version and developer — with every maintenance setting in one place.",
+      "Submenus of the side menu are in alphabetical order. Spreadsheets zoom, and every table with coordinates opens its establishments on a map.",
+    ],
+  },
+  {
     version: "v1.1.8",
     date: "2026-12-02",
     icon: "window",

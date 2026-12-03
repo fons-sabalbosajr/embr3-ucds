@@ -143,9 +143,12 @@ body[data-theme="dark"] {
   font-size: calc(12.5px * var(--ss-zoom, 1));
   border-radius: 0 !important;
 }
+/* Everything in the grid scales with the zoom (sheetZoom.jsx): the text,
+   the headings, the row numbers and the cells' padding — the column widths
+   are scaled where the columns are made. */
 .ss-table .ant-table-thead > tr > th {
   background: var(--ss-head) !important;
-  padding: 3px 8px !important;
+  padding: calc(3px * var(--ss-zoom, 1)) calc(8px * var(--ss-zoom, 1)) !important;
   font-weight: 600;
   border-color: var(--ss-grid) !important;
   border-radius: 0 !important;
@@ -160,7 +163,7 @@ body[data-theme="dark"] {
   min-width: 0;
 }
 .ss-letter {
-  font-size: 10.5px;
+  font-size: calc(10.5px * var(--ss-zoom, 1));
   font-weight: 500;
   color: rgba(130, 130, 130, 1);
 }
@@ -171,7 +174,7 @@ body[data-theme="dark"] {
 }
 .ss-table .ant-table-tbody > tr > td,
 .ss-table .ant-table-tbody .ant-table-cell {
-  padding: calc(3px * var(--ss-zoom, 1)) 8px !important;
+  padding: calc(3px * var(--ss-zoom, 1)) calc(8px * var(--ss-zoom, 1)) !important;
   border-color: var(--ss-grid) !important;
   line-height: 1.35;
 }
@@ -183,7 +186,7 @@ body[data-theme="dark"] {
 .ss-table .ant-table-tbody .ss-rownum {
   background: var(--ss-head) !important;
   color: rgba(120, 120, 120, 1);
-  font-size: 11px;
+  font-size: calc(11px * var(--ss-zoom, 1));
   font-variant-numeric: tabular-nums;
 }
 .ss-corner {
@@ -193,6 +196,15 @@ body[data-theme="dark"] {
   margin-left: auto;
   border-left: 10px solid transparent;
   border-bottom: 10px solid rgba(150, 150, 150, 0.6);
+}
+/* The sort and filter icons in the headings, at the zoom too. */
+.ss-table .ant-table-thead .ant-table-column-sorter,
+.ss-table .ant-table-thead .ant-table-filter-trigger {
+  font-size: calc(11px * var(--ss-zoom, 1));
+}
+/* − [100%] + in the ribbon. */
+.ss-zoom .ant-select-selector {
+  border-radius: 0 !important;
 }
 .ss-cell {
   cursor: cell;
@@ -271,8 +283,8 @@ body[data-theme="dark"] .ss-raw { color: #b37feb; }
   cursor: text;
 }
 .ss-table .ant-table-tbody .ss-cell .ss-editor.ant-input {
-  margin: -3px -8px;
-  width: calc(100% + 16px);
+  margin: calc(-3px * var(--ss-zoom, 1)) calc(-8px * var(--ss-zoom, 1));
+  width: calc(100% + 16px * var(--ss-zoom, 1));
   border-radius: 0;
   border: 2px solid var(--ss-green) !important;
   box-shadow: none !important;

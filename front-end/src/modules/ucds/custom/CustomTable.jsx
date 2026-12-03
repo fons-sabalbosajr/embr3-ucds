@@ -13,9 +13,13 @@ import { copyText } from "../../../shared/copyText";
 import { openVera } from "../../vera/veraService";
 import { FullDate } from "../province/tabpanes/DateInputs";
 import { FUNCTIONS, aggregate, computeRows, display } from "./formula";
-import { addRows, buildTable, deleteRows, exportTable, readTable, saveColumns, updateRow } from "./customTableService";
+import * as ucdsTables from "./customTableService";
+import { buildTable } from "./customTableService";
 import VeraTableBuilder from "./VeraTableBuilder";
 import { VeraFlame } from "../../vera/VeraMark";
+import EstablishmentsMapButton from "../../../shared/components/EstablishmentsMapButton";
+import { pointOf } from "../../../shared/mapPoints";
+import { useTheme } from "../../../theme/ThemeProvider";
 import "./customtable.css";
 
 const { Text } = Typography;
@@ -232,9 +236,14 @@ function PasteRows({ open, onClose, columns, onAdd, adding }) {
 
 // ── the table ─────────────────────────────────────────────────────────────────────
 
-export default function CustomTable({ id, label }) {
+// `service`: another store's tables in the same shape (the Legal Docket's,
+// modules/legal/legalService legalTableService) — then VERA's builder, which
+// builds from the Universe Central DB register, is not offered.
+export default function CustomTable({ id, label, service = null, cacheKey = "ucds" }) {
   const queryClient = useQueryClient();
-  const key = ["ucds", "custom-table", id];
+  const { readTable, saveColumns, addRows, updateRow, deleteRows, exportTable } = service || ucdsTables;
+  const fromRegister = !service;
+  const key = [cacheKey, "custom-table", id];
   const { data, isLoading, isError, error, refetch } = useQuery({ queryKey: key, queryFn: () => readTable(id) });
   const [designing, setDesigning] = useState(false);
   const [pasting, setPasting] = useState(false);
@@ -266,6 +275,25 @@ export default function CustomTable({ id, label }) {
     }
     return list;
   }, [computed, q, filters, sort, columns]);
+  // The rows shown with a place, for "See on map": the table's latitude and
+  // longitude columns (or one coordinates column), by name. None, no button.
+  const { isDark } = useTheme();
+  const mapPoints = useMemo(() => {
+    const named = (re) => columns.find((c) => re.test(String(c.name || "").replace(/_/g, " ").replace(/\s*\(.*?\)\s*/g, " ").trim()));
+    const lat = named(/^(lat|latitude)$/i);
+    const lng = named(/^(long|longitude|longtitude|lng|lon)$/i);
+    const both = lat && lng ? null : named(/^(coordinates|coordinate|gps|location)$/i);
+    if (!(lat && lng) && !both) return [];
+    const title = columns.find((c) => c !== lat && c !== lng && c !== both && c.type !== "formula" && /name|firm|company|proponent|project|establishment|lgu|municipality|title/i.test(c.name || "")) || columns.find((c) => c.type === "text" && c !== both);
+    const out = [];
+    for (const r of shown) {
+      const v = r.values || {};
+      const [a, b] = lat ? [v[lat.key], v[lng.key]] : String(v[both.key] ?? "").split(/[,;/]/);
+      const p = pointOf(a, b);
+      if (p) out.push({ key: r.id ?? r._id, ...p, title: String(title ? display(v[title.key]) : "") || "Row" });
+    }
+    return out;
+  }, [columns, shown]);
   const totals = useMemo(() => Object.fromEntries(columns.filter((c) => c.total).map((c) => [c.key, aggregate(c.total, shown.map((r) => r.values[c.key]))])), [columns, shown]);
 
   const patchCache = (fn) => queryClient.setQueryData(key, (old) => (old ? fn(old) : old));
@@ -431,12 +459,14 @@ export default function CustomTable({ id, label }) {
               <Button size="small" icon={<SettingOutlined />} onClick={() => setDesigning(true)}>
                 Columns
               </Button>
-              <Tooltip title="Describe the table you need: VERA builds it from the register">
-                <Button size="small" icon={<VeraFlame size={14} label="" glow={false} />} onClick={() => setBuilding(true)}>
-                  Build with VERA
-                </Button>
-              </Tooltip>
-              {data.source && (
+              {fromRegister && (
+                <Tooltip title="Describe the table you need: VERA builds it from the register">
+                  <Button size="small" icon={<VeraFlame size={14} label="" glow={false} />} onClick={() => setBuilding(true)}>
+                    Build with VERA
+                  </Button>
+                </Tooltip>
+              )}
+              {fromRegister && data.source && (
                 <Popconfirm
                   title="Refresh from the register?"
                   description="The rows are filled again with what the register holds now; edits made in this table are replaced."
@@ -459,6 +489,7 @@ export default function CustomTable({ id, label }) {
               )}
             </>
           )}
+          <EstablishmentsMapButton points={mapPoints} total={shown.length} title={`${label || "Table"} — on the map`} dark={isDark} />
           {data.canExport !== false && (
             <Dropdown
               disabled={noColumns}
@@ -516,9 +547,11 @@ export default function CustomTable({ id, label }) {
         >
           {canEdit ? (
             <Space wrap>
-              <Button type="primary" icon={<VeraFlame size={16} label="" glow={false} />} onClick={() => setBuilding(true)}>
-                Build it with VERA from the register
-              </Button>
+              {fromRegister && (
+                <Button type="primary" icon={<VeraFlame size={16} label="" glow={false} />} onClick={() => setBuilding(true)}>
+                  Build it with VERA from the register
+                </Button>
+              )}
               <Button icon={<SettingOutlined />} onClick={() => setDesigning(true)}>
                 Design the columns yourself
               </Button>
@@ -564,7 +597,7 @@ export default function CustomTable({ id, label }) {
         />
       )}
 
-      {canEdit && <VeraTableBuilder open={building} onClose={() => setBuilding(false)} tableId={id} hasRows={computed.rows.length > 0} onBuilt={() => queryClient.invalidateQueries({ queryKey: key })} />}
+      {canEdit && fromRegister && <VeraTableBuilder open={building} onClose={() => setBuilding(false)} tableId={id} hasRows={computed.rows.length > 0} onBuilt={() => queryClient.invalidateQueries({ queryKey: key })} />}
       <ColumnsDesigner open={designing} onClose={() => setDesigning(false)} columns={columns} rows={data?.rows || []} saving={saveCols.isPending} onSave={(cols) => saveCols.mutate(cols)} />
       <PasteRows
         open={pasting}

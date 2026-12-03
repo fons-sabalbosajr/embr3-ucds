@@ -84,6 +84,20 @@ import RoleGuard from "./auth/RoleGuard";
 import Forbidden from "./shared/components/Forbidden";
 import GeneralSettings from "./modules/settings/GeneralSettings";
 const UcdsSettings = lazy(() => import("./modules/settings/UcdsSettings"));
+import { useLegalMenu } from "./modules/legal/legalMenu";
+// The Legal Docket (modules/legal), each page fetched when first opened.
+const LegalHome = lazy(() => import("./modules/legal/LegalHome"));
+const LegalStatusPage = lazy(() => import("./modules/legal/LegalStatusPage"));
+const LegalDashboard = lazy(() => import("./modules/legal/LegalDashboard"));
+const LegalCasesPage = lazy(() => import("./modules/legal/LegalCasesPage"));
+const LegalViolationsPage = lazy(() => import("./modules/legal/LegalViolationsPage"));
+const LegalTcSchedule = lazy(() => import("./modules/legal/LegalTcSchedule"));
+const LegalActivity = lazy(() => import("./modules/legal/LegalActivity"));
+const LegalMatchesPage = lazy(() => import("./modules/legal/LegalMatchesPage"));
+const LegalVeraCheck = lazy(() => import("./modules/legal/LegalVeraCheck"));
+const LegalSettings = lazy(() => import("./modules/legal/LegalSettings"));
+const LegalTools = lazy(() => import("./modules/legal/LegalTools"));
+const LegalTablePage = lazy(() => import("./modules/legal/LegalTablePage"));
 import { settingsPath } from "./modules/erms/settingsPath";
 import { fetchRecords, fetchUnitDashboard, fetchUnitDocuments, fetchUnreadMessages } from "./modules/erms/api/ermsService";
 import visibleInterval from "./shared/visibleInterval";
@@ -132,6 +146,8 @@ const Universe = () => {
   // entitlement on every request.
   const [capabilities, setCapabilities] = useState({});
   const [domains, setDomains] = useState([]);
+  // The Legal Docket's sidebar entry (modules/legal/legalMenu), for an account that holds it.
+  const legalMenu = useLegalMenu({ enabled: domains.includes("legal") });
   // Christmas decorations, Dec 1 – Jan 6, unless an administrator turned them off.
   const holidayOn = useHolidayOn();
   const [storageContainers, setStorageContainers] = useState([]);
@@ -504,6 +520,9 @@ const Universe = () => {
     // An ECC raised for the register, or one decided: the intake count again.
     socket?.on("ucds:intake", onFixes);
     socket?.on("ucds:datasets-changed", onDatasets);
+    // The Legal Docket changed, by anyone: its open screens read it again (modules/legal/LegalLive).
+    const onLegal = (detail) => window.dispatchEvent(new CustomEvent("legal:changed", { detail }));
+    socket?.on("legal:changed", onLegal);
     return () => {
       clearTimeout(t);
       clearTimeout(f);
@@ -511,6 +530,7 @@ const Universe = () => {
       socket?.off("vera:fixes", onFixes);
       socket?.off("ucds:intake", onFixes);
       socket?.off("ucds:datasets-changed", onDatasets);
+      socket?.off("legal:changed", onLegal);
     };
   }, [auth, refreshAll, fetchActionItems]);
   // Whether the one-off "Toggle Theme" hint has been dismissed for good.
@@ -629,6 +649,7 @@ const Universe = () => {
               mobile={screen.phone}
               currentUser={currentUser}
               provinceAccess={provinceAccess}
+              legalMenu={legalMenu}
             />
             <Layout>
               <Header className={`header-container ${theme}-theme`}>
@@ -995,6 +1016,24 @@ const Universe = () => {
                       changed by a Developer or Administrator (enforced by the API). */}
                   <Route element={<DomainGuard domain="ucds" user={currentUser} />}>
                     <Route path="settings/ucds" element={<UcdsSettings />} />
+                  </Route>
+                  {/* The Legal Docket (modules/legal): the Legal Services Unit's
+                      cases by year — held with the account's Legal Docket access,
+                      and refused by the API to anyone without it. */}
+                  <Route element={<DomainGuard domain="legal" user={currentUser} />}>
+                    <Route path="legal" element={<LegalHome />} />
+                    <Route path="legal/settings" element={<LegalSettings />} />
+                    <Route path="legal/tools" element={<LegalTools />} />
+                    <Route path="legal/:year/dashboard" element={<LegalDashboard />} />
+                    <Route path="legal/:year/status" element={<LegalStatusPage />} />
+                    <Route path="legal/:year/cases/:province" element={<LegalCasesPage />} />
+                    <Route path="legal/:year/pab" element={<LegalCasesPage view="pab" />} />
+                    <Route path="legal/:year/violations" element={<LegalViolationsPage />} />
+                    <Route path="legal/:year/tc" element={<LegalTcSchedule />} />
+                    <Route path="legal/:year/activity" element={<LegalActivity />} />
+                    <Route path="legal/:year/matches" element={<LegalMatchesPage />} />
+                    <Route path="legal/:year/vera-check" element={<LegalVeraCheck />} />
+                    <Route path="legal/:year/tables/:id" element={<LegalTablePage />} />
                   </Route>
                   {/* The single ERMS settings page became one per unit, under
                       each unit's own section. An old bookmark lands on the

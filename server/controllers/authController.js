@@ -16,6 +16,7 @@ const {
   isErmsEndUser,
   ERMS_UNIT_LABELS,
   ERMS_UNIT_VALUES,
+  legalAccessOf,
 } = require('../services/authorization');
 const accountRequests = require('../services/accountRequests');
 const storageAccess = require('../services/storageAccess');
@@ -51,6 +52,8 @@ function buildSessionPayload(user) {
     avatar: user.avatar,
     // The ERMS unit ("System") this account works in; see authorization.js.
     ermsUnit: ermsUnitOf(user),
+    // What the account may do in the Legal Docket: none | view | edit | manage.
+    legalAccess: legalAccessOf(user),
 
     // Legacy flat fields. Existing consumers (checkAuth, authorizedProvinces)
     // still read these; they are kept in step with the structured values above
@@ -409,6 +412,7 @@ async function me(req, res) {
       permission: u.permission,
       domains: domainsOf(u),
       capabilities: capabilitiesOf(u),
+      legalAccess: legalAccessOf(u),
       // So a tab that arrived on the cookie alone can pin itself to this
       // session and stay this account whatever other tabs do.
       sessionToken: tokenFor(req),

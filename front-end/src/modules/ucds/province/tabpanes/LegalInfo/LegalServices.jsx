@@ -7,6 +7,7 @@ import { Columns, Field, Section, Stack, Value } from "../RecordForm";
 import { FullDate } from "../DateInputs";
 import { iisNumbersOf, isYes } from "../registerLayout";
 import { hasLegal } from "./legalFields";
+import LegalDocketCases from "./LegalDocketCases";
 import "./legalservices.css";
 
 dayjs.extend(customParseFormat);
@@ -136,6 +137,8 @@ const LegalServices = ({ editedRecord, handleChange, isEditing }) => {
 
   return (
     <div className={`rf rf-roomy ls ${isEditing ? "is-editing" : "is-viewing"}`}>
+      {/* The Legal Docket's cases a legal user linked to this establishment. */}
+      <LegalDocketCases serial={editedRecord?.sort_key} />
       {/* The case's progress, from the NOV to the payment. */}
       <section className="rf-section ls-progress">
         {anything ? (

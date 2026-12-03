@@ -51,3 +51,36 @@
 .ls .rf-value {
   white-space: pre-line;
 }
+
+/* The Legal Docket's cases linked to this establishment (LegalDocketCases.jsx). */
+.ls-docket-cases {
+  margin-bottom: 12px;
+  border-color: rgba(146, 84, 222, 0.35);
+}
+.ls-docket-case {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 4px 0;
+  border-bottom: 1px dashed rgba(128, 128, 128, 0.2);
+}
+.ls-docket-case:last-child {
+  border-bottom: 0;
+}
+
+/* A firm's NOV in the Legal Docket, on its row in the Monitoring Plan (LegalNovTag.jsx). */
+.ls-nov-tag {
+  cursor: help;
+  margin-inline-end: 4px;
+}
+.ls-nov-case {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding-bottom: 6px;
+  border-bottom: 1px dashed rgba(128, 128, 128, 0.25);
+}
+.ls-nov-case:last-child {
+  border-bottom: 0;
+  padding-bottom: 0;
+}

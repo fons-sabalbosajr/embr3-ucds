@@ -732,12 +732,52 @@ async function suggest(user, unitKey, field, q = '') {
     ])
     .toArray();
 
-  return groups
+  const found = groups
     .filter((g) => g._id !== null && String(g._id).trim() !== '')
     .map((g) => {
       const fill = Object.fromEntries(fills.map((f) => [f, g[f]]).filter(([, v]) => v !== null && v !== undefined && v !== ''));
       return { value: String(g._id), count: g.count, ...(Object.keys(fill).length ? { fill } : {}) };
     });
+  return unit === ERMS_UNITS.LEGAL ? withDocketCases(found, field, text) : found;
+}
+
+// The Legal Docket's cases (legal-cases), connected by the docket number
+// (3 Dec 2026): a Legal form's docket, PAB case and company suggest the
+// cases opened there too, and a chosen one fills the firm from the case —
+// what the docket knows fills what ERMS has not filed yet.
+const DOCKET_CASE_FIELD = { docketNo: 'docketNo', pabCaseNo: 'pabCaseNo', companyName: 'company' };
+const DOCKET_CASE_FILL = { pabCaseNo: 'pabCaseNo', companyName: 'company', companyAddress: 'address', natureOfBusiness: 'natureOfBusiness' };
+async function withDocketCases(found, field, text) {
+  const own = DOCKET_CASE_FIELD[field];
+  if (!own) return found;
+  try {
+    const match = { [own]: text ? new RegExp(escapeRe(text), 'i') : { $nin: [null, ''] } };
+    const cases = await getDb()
+      .collection('legal-cases')
+      .find(match, { projection: { _id: 0, year: 1, ...Object.fromEntries(Object.values(DOCKET_CASE_FILL).map((k) => [k, 1])), [own]: 1 } })
+      .sort({ year: -1, seq: -1 })
+      .limit(30)
+      .toArray();
+    const byValue = new Map(found.map((s) => [s.value.trim().toLowerCase(), s]));
+    const fills = field === 'docketNo' ? Object.keys(DOCKET_CASE_FILL) : FILLS[field] || [];
+    for (const c of cases) {
+      const value = String(c[own] || '').trim();
+      if (!value) continue;
+      const fromCase = Object.fromEntries(fills.filter((k) => k !== field && DOCKET_CASE_FILL[k] && c[DOCKET_CASE_FILL[k]]).map((k) => [k, c[DOCKET_CASE_FILL[k]]]));
+      const known = byValue.get(value.toLowerCase());
+      if (known) {
+        known.fill = { ...fromCase, ...(known.fill || {}) };
+        known.docketCase = true;
+      } else {
+        const s = { value, count: 0, docketCase: true, ...(Object.keys(fromCase).length ? { fill: fromCase } : {}) };
+        byValue.set(value.toLowerCase(), s);
+        found.push(s);
+      }
+    }
+    return found.slice(0, 20);
+  } catch {
+    return found; // the docket unreadable: ERMS's own suggestions still stand
+  }
 }
 
 function publicView(doc) {

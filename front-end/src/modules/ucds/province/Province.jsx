@@ -8,6 +8,7 @@ import React, {
   useState,
   useRef,
   useCallback,
+  useMemo,
 } from "react";
 import { useParams } from "react-router-dom";
 import { ROUTES } from "../../../config/routes";
@@ -59,6 +60,9 @@ import "./province.css";
 import "./ucds-modern.css";
 import { UcdsHeader } from "../ucdsTheme";
 import FloatingModal from "../../../shared/components/FloatingModal";
+import EstablishmentsMapButton from "../../../shared/components/EstablishmentsMapButton";
+import { registerPoints } from "../../../shared/mapPoints";
+import { LegalNovTag, useLegalNov } from "./tabpanes/LegalInfo/LegalNovTag";
 // The spreadsheet view, in its own chunk: loaded when opened.
 const SpreadsheetView = lazy(() => import("./spreadsheet/SpreadsheetView"));
 // An establishment on the map (Industry Details' Map button), with Leaflet: loaded on first use.
@@ -109,6 +113,8 @@ const Province = ({ theme, currentUser }) => {
   }, [registerPageSize]);
   const [selectedRowKeys, setSelectedRowKeys] = useState([]); // For table row selection
   const displayProvinceName = formatProvinceNameForDisplay(provinceName);
+  // The firms with a notice of violation in the Legal Docket (linked or detected): a tag on their row.
+  const legalNov = useLegalNov(provinceName === "Healthcare_Industries" ? "all" : provinceName);
   const searchInput = useRef(null);
   const [loading, setLoading] = useState(false);
   const [isModalVisible, setIsModalVisible] = useState(false);
@@ -1036,6 +1042,7 @@ const Province = ({ theme, currentUser }) => {
             <br />
             Address: {record.address}
             <div className="ucds-details-actions">
+              <LegalNovTag cases={legalNov.establishments[record.sort_key]} canOpen={legalNov.canOpen} />
               <Button
                 size="small"
                 type="text"
@@ -1439,17 +1446,31 @@ const Province = ({ theme, currentUser }) => {
     },
   ];
 
+  // The rows shown, as map points (shared/mapPoints): read again only when they change.
+  const mapPoints = useMemo(() => registerPoints(filteredData), [filteredData]);
+
   return (
     <div className="province-container-card">
       <UcdsHeader
         title={`${displayProvinceName} — Monitoring Plan`}
-        description={`Universe of Firms and Industries · ${new Intl.NumberFormat().format(originalData.length)} establishments${Object.keys(anchors).length ? ` · ${new Intl.NumberFormat().format(Object.values(anchors).filter((a) => a.status === "found").length)} permits found in ERMS` : ""}`}
+        description={`Universe of Firms and Industries · ${new Intl.NumberFormat().format(originalData.length)} establishments${Object.keys(anchors).length ? ` · ${new Intl.NumberFormat().format(Object.values(anchors).filter((a) => a.status === "found").length)} permits found in ERMS` : ""}${Object.keys(legalNov.establishments).length ? ` · ${new Intl.NumberFormat().format(Object.keys(legalNov.establishments).length)} with an NOV in the Legal Docket` : ""}`}
         actions={
           <>
             <Tooltip title="Reload the table">
               <Button icon={<ReloadOutlined />} onClick={() => handleReload(provinceName)} loading={loading} aria-label="Reload" />
             </Tooltip>
             <Button icon={<TableOutlined />} onClick={() => setSpreadsheetOpen(true)} disabled={!originalData.length}>Spreadsheet</Button>
+            {/* The establishments shown (the filters applied) with coordinates; no button when none has any. */}
+            <EstablishmentsMapButton
+              points={mapPoints}
+              total={filteredData.length}
+              title={`${displayProvinceName} — establishments on the map`}
+              dark={theme === "dark"}
+              onOpen={(serial) => {
+                const record = filteredData.find((r) => r.sort_key === serial);
+                if (record) showModal(record);
+              }}
+            />
             <Button icon={<FileExcelOutlined />} onClick={exportXlsx} loading={exportingXlsx}>Export to Excel</Button>
             <Button icon={<FilePdfOutlined />} onClick={() => handleExportPDF(displayProvinceName)}>Export PDF</Button>
             <Button type="primary" icon={<PlusOutlined />} onClick={showModalAdd}>Add Industry</Button>

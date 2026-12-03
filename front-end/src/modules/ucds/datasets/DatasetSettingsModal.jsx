@@ -62,6 +62,8 @@ export { announceDatasetsChanged };
 
 const DatasetSettingsModal = ({ open, year, datasetKey, onClose }) => {
   const [draft, setDraft] = useState(null);
+  // The merges the server suggests per sheet, for the columns not merged yet.
+  const [suggested, setSuggested] = useState({});
   const [rights, setRights] = useState({ canManage: false, canRemove: false });
   const [error, setError] = useState(null);
   const [saving, setSaving] = useState(false);
@@ -79,6 +81,7 @@ const DatasetSettingsModal = ({ open, year, datasetKey, onClose }) => {
     const body = await res.json().catch(() => ({}));
     if (!res.ok) throw new Error(body.message || "Could not load the table's settings.");
     setDraft(withDefaults(body.settings));
+    setSuggested(body.suggested || {});
     setRights({ canManage: Boolean(body.canManage), canRemove: Boolean(body.canRemove) });
     const first = body.settings.sheets[0]?.name || null;
     setSheet((s) => (s && body.settings.sheets.some((x) => x.name === s) ? s : first));
@@ -276,11 +279,52 @@ const DatasetSettingsModal = ({ open, year, datasetKey, onClose }) => {
     </div>
   );
 
+  // The suggestions still open: none of their columns merged in the settings in hand.
+  const inMerges = new Set((current?.merges || []).flatMap((m) => m.columns));
+  const openSuggestions = (suggested[sheet] || []).filter((m) => !m.columns.some((c) => inMerges.has(c)) && !(current?.merges || []).some((x) => x.id === m.id));
+  const labelOfColumn = (key) => current?.columns.find((c) => c.key === key)?.label || key;
+  const takeSuggestions = (list) => patchSheet(sheet, (x) => ({ ...x, merges: [...x.merges, ...list.map((m) => ({ align: "left", width: null, ...m }))] }));
+
   const mergeList = current && (
     <div className="ds-settings-merges">
       <Text type="secondary" className="ds-settings-help">
-        A merged column shows its columns’ values in one cell, in place of the first of them: one under the other (the first in bold), joined, or as a checklist — one line each, a checkbox and its column’s label. Each part names its column on hover, and the description shows on hover over the column’s heading. It needs at least two columns; the columns themselves and their data stay as they are.
+        A merged column shows its columns’ values in one cell, in place of the first of them: one under the other (the first in bold), one under the other with each column’s name, joined, or as a checklist — one line each, a checkbox and its column’s label. Each part names its column on hover, and the description shows on hover over the column’s heading. It needs at least two columns; the columns themselves and their data stay as they are.
       </Text>
+      {/* Families of columns that read better as one (server datasetSettings.suggestMerges). */}
+      {!readOnly && openSuggestions.length > 0 && (
+        <Alert
+          type="info"
+          showIcon
+          icon={<MergeCellsOutlined />}
+          message={`${openSuggestions.length} merge${openSuggestions.length === 1 ? "" : "s"} suggested for this sheet`}
+          description={
+            <Space direction="vertical" size={6} style={{ width: "100%" }}>
+              {openSuggestions.map((m) => (
+                <div key={m.id} className="ds-settings-suggestion">
+                  <div>
+                    <Text strong>{m.label}</Text>{" "}
+                    <Text type="secondary">({SEPARATORS.find((s) => s.value === m.separator)?.label || m.separator})</Text>
+                    <div>
+                      <Text type="secondary" style={{ fontSize: 12 }}>{m.columns.map(labelOfColumn).join(" · ")}</Text>
+                    </div>
+                  </div>
+                  <Button size="small" icon={<PlusOutlined />} onClick={() => takeSuggestions([m])}>
+                    Add
+                  </Button>
+                </div>
+              ))}
+              <Space>
+                <Button size="small" type="primary" icon={<MergeCellsOutlined />} onClick={() => takeSuggestions(openSuggestions)}>
+                  Add all {openSuggestions.length}
+                </Button>
+                <Text type="secondary" style={{ fontSize: 12 }}>
+                  Added here first; nothing changes until you save. No data changes.
+                </Text>
+              </Space>
+            </Space>
+          }
+        />
+      )}
       {current.merges.length ? (
         current.merges.map((m) => (
           <div key={m.id} className="ds-settings-merge-card">

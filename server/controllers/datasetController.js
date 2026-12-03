@@ -1,4 +1,5 @@
 const datasets = require('../services/datasetService');
+const datasetSettings = require('../services/datasetSettings');
 const { principalOf } = require('../middleware/auth');
 const { authorizedYears, hasCapability, isDeveloper, roleOf } = require('../services/authorization');
 const settings = require('../services/ucdsSettings');
@@ -88,6 +89,16 @@ async function createRow(req, res, next) {
     if (!(await editingAllowed(req, res))) return undefined;
     const r = await datasets.addRow(req.activeYear, req.params.key, req.body?.sheet, req.body?.data, principalOf(req));
     return r.ok ? res.status(201).json(r) : res.status(r.status).json(r);
+  } catch (error) {
+    return next(error);
+  }
+}
+
+/** One row, to open its record (from a dot on the map). */
+async function getRow(req, res, next) {
+  try {
+    const row = await datasets.getRow(req.activeYear, req.params.key, req.params.id);
+    return row ? res.json({ row }) : res.status(404).json({ message: 'That row is no longer in the table.' });
   } catch (error) {
     return next(error);
   }
@@ -448,7 +459,10 @@ async function getDatasetSettings(req, res, next) {
     const year = await targetYear(req);
     if (!year) return yearRefused(res);
     const s = await datasets.getSettings(year, req.params.key);
-    return s ? res.json({ settings: s, canManage: canManageDatasets(req), canRemove: isDeveloper(principalOf(req)) }) : res.status(404).json({ message: 'Import the table before changing its settings.' });
+    // With the merges suggested for the columns not merged yet (datasetSettings.suggestMerges).
+    return s
+      ? res.json({ settings: s, suggested: datasetSettings.suggestionsFor(s, year), canManage: canManageDatasets(req), canRemove: isDeveloper(principalOf(req)) })
+      : res.status(404).json({ message: 'Import the table before changing its settings.' });
   } catch (error) {
     return next(error);
   }
@@ -546,6 +560,17 @@ async function allRows(req, res, next) {
   }
 }
 
+/** A sheet's establishments with a place, for the map (?sheet=): only the points, not the rows. */
+async function sheetPoints(req, res, next) {
+  try {
+    if (!req.query.sheet) return res.status(400).json({ message: 'Name the sheet.' });
+    await cacheByVersion(req, res);
+    return res.json(await datasets.sheetPoints(req.activeYear, req.params.key, String(req.query.sheet)));
+  } catch (error) {
+    return next(error);
+  }
+}
+
 /** A column's values as suggestions for the record window: ?sheet=&column=&q=. */
 async function columnValues(req, res, next) {
   try {
@@ -581,7 +606,7 @@ async function exportXlsx(req, res, next) {
 }
 
 module.exports = {
-  getDatasetSettings, putDatasetSettings, addSettingsColumn, deleteSettingsColumn, uploadDataset, replaceFromUpload, removeDataset, allRows, columnValues, exportXlsx, canManageDatasets,
+  getDatasetSettings, putDatasetSettings, addSettingsColumn, deleteSettingsColumn, uploadDataset, replaceFromUpload, removeDataset, allRows, sheetPoints, getRow, columnValues, exportXlsx, canManageDatasets,
   getSettings, putSettings, importForYear, registry, listForActiveYear, describe, rowsPage, createRow, createColumn, updateRow, deleteRow, importDataset, exportCsv,
   listMenuItems, getMenuItem, requireMenuEdit, createMenuItem, updateMenuItem, deleteMenuItem,
   readCustomTable, saveCustomColumns, addCustomRows, updateCustomRow, deleteCustomRows, exportCustomTable, requireTableEdit,

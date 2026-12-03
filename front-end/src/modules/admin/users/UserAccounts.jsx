@@ -1,10 +1,10 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Alert, Badge, Button, Card, Empty, Input, Modal, Popconfirm, Segmented, Select, Space, Table, Tabs, Tag, Tooltip, Typography, theme as antdTheme } from "antd";
-import { CalendarOutlined, CheckOutlined, CloseOutlined, CloudServerOutlined, DatabaseOutlined, DeleteOutlined, DownloadOutlined, EditOutlined, EnvironmentOutlined, FolderOpenOutlined, KeyOutlined, ReloadOutlined, SettingOutlined, TeamOutlined, ToolOutlined, UserAddOutlined, WarningFilled } from "@ant-design/icons";
+import { AuditOutlined, CalendarOutlined, CheckOutlined, CloseOutlined, CloudServerOutlined, DatabaseOutlined, DeleteOutlined, DownloadOutlined, EditOutlined, EnvironmentOutlined, FolderOpenOutlined, KeyOutlined, ReloadOutlined, SettingOutlined, TeamOutlined, ToolOutlined, UserAddOutlined, WarningFilled } from "@ant-design/icons";
 import axios from "axios";
 import UserProfileModal from "./UserAccountModal";
 import AccountPermission from "./AccountPermission";
-import { accessSummary } from "./accessOf";
+import { LEGAL_LEVEL_LABEL, accessSummary, legalLevelOf } from "./accessOf";
 import { ApproveRequestModal, RejectRequestModal } from "./ApproveRequestModal";
 import AvatarWithName from "../../../components/AvatarwithName";
 import PageHeader from "../../../shared/components/PageHeader";
@@ -117,6 +117,22 @@ const UserAccounts = () => {
       setLoadingUsers(false);
     }
   }, []);
+
+  // The Legal Docket's level, set from the table (PUT /api/users/:id/legal-access).
+  const canSetLegal = isDeveloper || me?.role === "admin";
+  const [settingLegal, setSettingLegal] = useState(null);
+  const setLegal = async (u, value) => {
+    setSettingLegal(u._id);
+    try {
+      await api.put(`/api/users/${encodeURIComponent(u._id)}/legal-access`, { legalAccess: value });
+      setUsers((list) => list.map((x) => (x._id === u._id ? { ...x, legalAccess: value === "default" ? undefined : value } : x)));
+      message.success(`${u.name || u.username}: Legal Docket — ${value === "default" ? "by account type" : LEGAL_LEVEL_LABEL[value]}. It applies on their next request.`);
+    } catch (e) {
+      message.error(errorOf(e, "The Legal Docket access could not be saved."));
+    } finally {
+      setSettingLegal(null);
+    }
+  };
 
   const loadRequests = useCallback(async () => {
     if (!isDeveloper) return;
@@ -241,6 +257,7 @@ const UserAccounts = () => {
             {a.modules.includes("ucds") && <Tooltip title="Universe Central DB"><DatabaseOutlined className="user-access-module" /></Tooltip>}
             {a.modules.includes("erms") && <Tooltip title="ERMS"><FolderOpenOutlined className="user-access-module" /></Tooltip>}
             {a.modules.includes("admin") && <Tooltip title="Administration"><SettingOutlined className="user-access-module" /></Tooltip>}
+            {legalLevelOf(u) !== "none" && <Tooltip title={`Legal Docket: ${LEGAL_LEVEL_LABEL[legalLevelOf(u)]}`}><AuditOutlined className="user-access-module" /></Tooltip>}
             {count(<CalendarOutlined />, "Years", a.years)}
             {count(<EnvironmentOutlined />, "Provinces", a.provinces)}
             {count(<ToolOutlined />, "Actions", a.actions)}
@@ -251,6 +268,31 @@ const UserAccounts = () => {
               </Tooltip>
             )}
           </div>
+        );
+      },
+    },
+    // The Legal Docket (modules/legal): its level, changed here by the Developer or an Administrator.
+    {
+      title: "Legal Docket",
+      key: "legal",
+      width: 170,
+      render: (_, u) => {
+        const type = String(u.permission || "").toLowerCase();
+        const byType = type === "developer" || type === "admin";
+        const level = legalLevelOf(u);
+        if (!canSetLegal || byType) return <Tag color={level === "none" ? "default" : "purple"} style={{ marginInlineEnd: 0 }}>{LEGAL_LEVEL_LABEL[level]}{byType ? " (by type)" : ""}</Tag>;
+        return (
+          <Select
+            size="small"
+            value={u.legalAccess || "default"}
+            loading={settingLegal === u._id}
+            onChange={(v) => setLegal(u, v)}
+            style={{ width: 150 }}
+            options={[
+              { value: "default", label: `By type — ${LEGAL_LEVEL_LABEL[legalLevelOf({ ...u, legalAccess: undefined })]}` },
+              ...Object.entries(LEGAL_LEVEL_LABEL).map(([value, label]) => ({ value, label })),
+            ]}
+          />
         );
       },
     },

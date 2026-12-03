@@ -1,0 +1,63 @@
+/* Many establishments on one map (EstablishmentsMap.jsx). */
+.esm {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.esm-map {
+  width: 100%;
+  border-radius: 6px;
+  overflow: hidden;
+  border: 1px solid rgba(128, 128, 128, 0.25);
+}
+.esm-legend {
+  align-items: center;
+}
+.esm-dot {
+  display: inline-block;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  margin-right: 6px;
+  vertical-align: 0;
+}
+.esm-card {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 200px;
+}
+.esm-card__serial {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 11px;
+  opacity: 0.7;
+}
+.esm-card__title {
+  font-weight: 600;
+  font-size: 13px;
+}
+.esm-card__line {
+  font-size: 12px;
+}
+.esm-card__coords {
+  font-size: 11px;
+  opacity: 0.7;
+}
+.esm-card__actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 4px;
+}
+.esm-card__open {
+  border: 0;
+  border-radius: 4px;
+  padding: 3px 10px;
+  background: #2f9e44;
+  color: #fff;
+  cursor: pointer;
+  font-size: 12px;
+}
+.esm-card__open:hover {
+  filter: brightness(1.08);
+}

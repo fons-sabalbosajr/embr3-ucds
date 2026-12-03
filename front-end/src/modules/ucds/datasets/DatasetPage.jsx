@@ -45,6 +45,9 @@ import DatasetSpreadsheet from "./DatasetSpreadsheet";
 import { WorkbookDrop, uploadWorkbook } from "../../../shared/workbookUpload";
 import { FormattedValue, MergedHeading, MergedValue, alignOf, displayColumns, formatText, mergedText, serialOf, sheetSettingsOf, visibleSheets } from "./datasetFormat";
 import DatasetRecordWindow from "./DatasetRecordWindow";
+import EstablishmentsMapButton from "../../../shared/components/EstablishmentsMapButton";
+import { hasMapColumns } from "../../../shared/mapPoints";
+import { useTheme } from "../../../theme/ThemeProvider";
 
 const { Text } = Typography;
 
@@ -280,6 +283,41 @@ const DatasetPage = () => {
   useEffect(() => {
     loadRows();
   }, [loadRows]);
+
+  // The sheet's establishments with a place, for "See on map" (3 Dec 2026):
+  // asked for only when its headings include coordinates, and only the points
+  // come back (GET …/points). No point on the sheet, no button.
+  const { isDark } = useTheme();
+  const [mapPoints, setMapPoints] = useState({ sheet: null, points: null, total: 0, loading: false });
+  const sheetHasPlaces = useMemo(() => hasMapColumns(dataset?.sheets?.find((s) => s.name === sheet)?.columns || []), [dataset, sheet]);
+  useEffect(() => {
+    if (!dataset?.imported || !sheet || !sheetHasPlaces) {
+      setMapPoints({ sheet, points: null, total: 0, loading: false });
+      return undefined;
+    }
+    let live = true;
+    setMapPoints({ sheet, points: null, total: 0, loading: true });
+    const params = new URLSearchParams({ sheet, v: String(dataset.dataVersion ?? 0) });
+    api(`/api/ucds/datasets/${encodeURIComponent(key)}/points?${params}`)
+      .then((res) => (res.ok ? res.json() : null))
+      .then((body) => {
+        if (!live) return;
+        const points = (body?.points || []).map(([id, lat, lng, title, address, province, outside]) => ({ key: id, lat, lng, title, address, group: province, outside: Boolean(outside) }));
+        setMapPoints({ sheet, points, total: body?.total || 0, loading: false });
+      })
+      .catch(() => live && setMapPoints({ sheet, points: [], total: 0, loading: false }));
+    return () => {
+      live = false;
+    };
+  }, [dataset?.imported, dataset?.dataVersion, sheet, sheetHasPlaces, key]);
+
+  // A dot's "Open record": the row read by its id, in the record window.
+  const openRowById = async (id) => {
+    const res = await api(`/api/ucds/datasets/${encodeURIComponent(key)}/rows/${encodeURIComponent(id)}`);
+    const body = await res.json().catch(() => ({}));
+    if (!res.ok || !body.row) return message.error(body.message || "That row could not be opened.");
+    return setRecord({ row: body.row, editing: false });
+  };
 
   const currentSheet = useMemo(() => dataset?.sheets?.find((s) => s.name === sheet) || null, [dataset, sheet]);
   const sheetColumns = useMemo(() => currentSheet?.columns || [], [currentSheet]);
@@ -548,6 +586,16 @@ const DatasetPage = () => {
               <Button icon={<TableOutlined />} onClick={() => setSheetViewOpen(true)} disabled={!sheet}>
                 Spreadsheet
               </Button>
+            )}
+            {dataset.imported && sheetHasPlaces && mapPoints.sheet === sheet && (
+              <EstablishmentsMapButton
+                points={mapPoints.points}
+                total={mapPoints.total}
+                loading={mapPoints.loading}
+                title={`${dataset.label}${sheetTabs.length > 1 ? ` · ${sheetTabs.find((s) => s.name === sheet)?.label || sheet}` : ""} — on the map`}
+                dark={isDark}
+                onOpen={openRowById}
+              />
             )}
             {dataset.imported && exportOn && (
               <Button

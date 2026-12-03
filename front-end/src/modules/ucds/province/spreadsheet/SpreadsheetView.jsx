@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Button, Checkbox, Divider, Dropdown, Input, Modal, Popover, Segmented, Select, Space, Switch, Table, Tooltip, Typography } from "antd";
 import {
-  ClearOutlined, CopyOutlined, DownloadOutlined, EditOutlined, FileExcelOutlined, FilePdfOutlined, FileTextOutlined, FilterOutlined, ColumnWidthOutlined, LockOutlined, SearchOutlined, TableOutlined, UndoOutlined, ZoomInOutlined,
+  ClearOutlined, CopyOutlined, DownloadOutlined, EditOutlined, FileExcelOutlined, FilePdfOutlined, FileTextOutlined, FilterOutlined, ColumnWidthOutlined, LockOutlined, SearchOutlined, TableOutlined, UndoOutlined,
 } from "@ant-design/icons";
 import Papa from "papaparse";
 import { downloadMonitoringPlan, downloadSpreadsheetView } from "../../ucdsService";
@@ -11,6 +11,7 @@ import { copyText } from "../../../../shared/copyText";
 import { isRawLayout } from "../tabpanes/registerLayout";
 import { getActiveYear } from "../../../../context/YearContext";
 import { templateFor } from "./templateFields";
+import { useSheetZoom, ZoomControl } from "./sheetZoom";
 import "./spreadsheet.css";
 
 const { Text } = Typography;
@@ -161,7 +162,6 @@ export default function SpreadsheetView({ open, onClose, rows = [], rawIis = {},
   const [sort, setSort] = useState({ key: null, order: null });
   const [freeze, setFreeze] = useState("title"); // none | serial | title
   const [wrap, setWrap] = useState(false);
-  const [zoom, setZoom] = useState(100);
   const [sel, setSel] = useState(null); // { r, c }
   const [height, setHeight] = useState(560);
   // Editing.
@@ -174,6 +174,8 @@ export default function SpreadsheetView({ open, onClose, rows = [], rawIis = {},
   const gridRef = useRef(null);
   const tableRef = useRef(null);
   const boxRef = useRef(null);
+  // The zoom: the whole grid scales, not only its text (sheetZoom.jsx).
+  const zoomer = useSheetZoom(gridRef);
 
   // A pause in typing, then the search.
   useEffect(() => {
@@ -331,6 +333,7 @@ export default function SpreadsheetView({ open, onClose, rows = [], rawIis = {},
     tableRef.current?.scrollTo?.({ index: nr });
   };
   const onKeyDown = (e) => {
+    if (!e.target.closest("input, textarea") && zoomer.onZoomKey(e)) return;
     if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "z" && editMode && !e.target.closest("input, textarea")) {
       e.preventDefault();
       undoLast();
@@ -420,7 +423,7 @@ export default function SpreadsheetView({ open, onClose, rows = [], rawIis = {},
     {
       title: <span className="ss-corner" />,
       key: "__row",
-      width: 54,
+      width: zoomer.scale(54),
       fixed: "left",
       align: "right",
       className: "ss-rownum",
@@ -429,7 +432,7 @@ export default function SpreadsheetView({ open, onClose, rows = [], rawIis = {},
     ...columnsOn.map((c, ci) => ({
       key: c.key,
       dataIndex: c.key,
-      width: c.width,
+      width: zoomer.scale(c.width),
       fixed: frozen(c.key) ? "left" : undefined,
       ellipsis: !wrap,
       title: (
@@ -570,7 +573,7 @@ export default function SpreadsheetView({ open, onClose, rows = [], rawIis = {},
       }
       destroyOnHidden
     >
-      <div className={`ss${editMode ? " is-editing" : ""}`} ref={boxRef} tabIndex={-1} onKeyDown={onKeyDown} style={{ "--ss-zoom": zoom / 100 }}>
+      <div className={`ss${editMode ? " is-editing" : ""}`} ref={boxRef} tabIndex={-1} onKeyDown={onKeyDown} style={zoomer.style}>
         {/* The ribbon: search, filters, view, export. */}
         <div className="ss-ribbon">
           <div className="ss-group">
@@ -610,7 +613,7 @@ export default function SpreadsheetView({ open, onClose, rows = [], rawIis = {},
                   <Switch size="small" checked={wrap} onChange={setWrap} /> Wrap
                 </span>
               </Tooltip>
-              <Select value={zoom} onChange={setZoom} style={{ width: 90 }} suffixIcon={<ZoomInOutlined />} options={[80, 90, 100, 110, 125].map((z) => ({ value: z, label: `${z}%` }))} />
+              <ZoomControl {...zoomer} />
             </Space>
             <span className="ss-group-label">View</span>
           </div>

@@ -50,6 +50,7 @@ import { API_BASE_URL } from "../config/api";
 import { message } from "../shared/feedback";
 import { useErmsAvailability } from "../shared/ermsAvailability";
 import { ROUTES } from "../config/routes";
+import { sortSubmenus } from "./menuSort";
 import "./sidemenu.css";
 
 const { Sider } = Layout;
@@ -78,7 +79,9 @@ const HEALTHCARE_ROUTE = "Healthcare_Industries";
  *                    width of its own, a backdrop behind it, opened from the
  *                    header's menu button and closed by choosing somewhere
  */
-const SideMenu = ({ theme, currentUser, collapsed, setCollapsed, mobile = false }) => {
+// `legalMenu`: the Legal Docket's entry and dialog ({ item, element }), from
+// its module (Universe passes it in: shared layout code imports no domain module).
+const SideMenu = ({ theme, currentUser, collapsed, setCollapsed, mobile = false, legalMenu = null }) => {
   const [siderWidth, setSiderWidth] = useState(230);
   // Christmas decorations, Dec 1 – Jan 6, unless an administrator turned them off.
   const holidayOn = useHolidayOn();
@@ -204,6 +207,10 @@ const SideMenu = ({ theme, currentUser, collapsed, setCollapsed, mobile = false 
     let needed = [];
     if (/^\/e-universe\/(province|datasets|custom|report|vera-check)(\/|$)/.test(path)) {
       needed = ["ucds-db", `year-${activeYear}`, ...(path.startsWith("/e-universe/province/") ? [`year-${activeYear}-monitoring`] : [])];
+    } else if (path.startsWith("/e-universe/legal")) {
+      // The Legal Docket: its section, the page's year, and Provinces for a province's cases.
+      const m = /^\/e-universe\/legal\/(\d{4})\//.exec(path);
+      needed = m ? ["legal-docket", `legal-year-${m[1]}`, ...(/\/cases\/(?!all)/.test(path) ? [`legal-year-${m[1]}-provinces`] : [])] : ["legal-docket"];
     } else if (path.startsWith("/e-universe/erms/messages")) {
       needed = [];
     } else if (flatErms && /^\/e-universe\/erms(\/[a-z]+)?\/settings(\/|$)/.test(path)) {
@@ -754,6 +761,9 @@ const SideMenu = ({ theme, currentUser, collapsed, setCollapsed, mobile = false 
           },
         ].filter(Boolean)),
     },
+    // The Legal Docket: built by its module (modules/legal/legalMenu) and
+    // handed in by Universe, for an account with Legal Docket access.
+    legalMenu?.item,
     ...ermsSections,
     // Messages (the Action Center) is an icon in the header, beside the bell
     // (components/HeaderMessages).
@@ -933,6 +943,8 @@ const SideMenu = ({ theme, currentUser, collapsed, setCollapsed, mobile = false 
     //   ),
     // },
   ].filter(Boolean);
+  // The main menu as ordered here; each submenu in alphabetical order (components/menuSort).
+  const sortedItems = sortSubmenus(menuItems);
 
   return (
     <>
@@ -1010,7 +1022,7 @@ const SideMenu = ({ theme, currentUser, collapsed, setCollapsed, mobile = false 
           setOpenKeys(keys);
         }}
         inlineCollapsed={collapsed}
-        items={menuItems}
+        items={sortedItems}
         onClick={({ key }) => {
           if (key.startsWith("/e-universe/province/")) {
             const province = key.split("/").pop();
@@ -1022,6 +1034,7 @@ const SideMenu = ({ theme, currentUser, collapsed, setCollapsed, mobile = false 
       <div className="side-menu-version" title={`E-Universe ${APP_VERSION}`}>
         {collapsed ? RELEASE : `E-Universe ${RELEASE}`}
       </div>
+      {legalMenu?.element}
       <MenuItemModal
         open={Boolean(itemDialog)}
         year={itemDialog?.year}

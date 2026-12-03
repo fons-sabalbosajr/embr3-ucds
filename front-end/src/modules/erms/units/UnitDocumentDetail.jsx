@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Alert, Badge, Button, Card, Skeleton, Space, Table, Tabs, Tag, Tooltip, Typography } from "antd";
-import { CloudUploadOutlined, EditOutlined, FileTextOutlined, HistoryOutlined, InboxOutlined, PaperClipOutlined, ProfileOutlined, ShareAltOutlined } from "@ant-design/icons";
+import { AuditOutlined, CloudUploadOutlined, EditOutlined, FileTextOutlined, HistoryOutlined, InboxOutlined, PaperClipOutlined, ProfileOutlined, ShareAltOutlined } from "@ant-design/icons";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import { describeApiError, fetchUnitDocument } from "../api/ermsService";
@@ -11,6 +11,7 @@ import { formatValue, groupFields, unitTheme } from "./unitTheme";
 import UnitUploadModal from "./UnitUploadModal";
 import UnitScanModal from "./UnitScanModal";
 import UnitHistoryPanel from "./UnitHistoryPanel";
+import LegalDocketCase from "./LegalDocketCase";
 import TrackingPanel from "../components/TrackingPanel";
 import BoxAssignment from "../components/BoxAssignment";
 import PrintLabel from "../components/PrintLabel";
@@ -201,6 +202,18 @@ const UnitDocumentDetail = ({ unit: unitProp, serialNo: serialProp, embedded = f
         </Card>
       ),
     },
+    // The case in the Legal Docket, by the shared docket number (3 Dec 2026).
+    unit === "legal" &&
+      !doc.parentSerialNo && {
+        key: "legal-docket",
+        label: (
+          <Space size={6}>
+            <AuditOutlined />
+            Legal Docket
+          </Space>
+        ),
+        children: <LegalDocketCase docketNo={doc.fields?.docketNo} />,
+      },
     {
       key: "box",
       label: (

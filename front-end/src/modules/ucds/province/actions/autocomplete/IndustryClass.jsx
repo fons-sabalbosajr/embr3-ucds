@@ -212,6 +212,8 @@ const industryClassOptions = [
 ];
 
 const NAMES = [...new Set([...industryClasses(), ...industryClassOptions.map((o) => o.value)])].sort((a, b) => a.localeCompare(b));
+// The same list for the Legal Docket's nature of business (modules/legal/builtIn.js).
+export const INDUSTRY_CLASSES = NAMES;
 
 const IndustryClass = ({ value, disabled, onChange, readOnly }) => (
   <Select

@@ -21,6 +21,7 @@ export const FORMAT_OPTIONS = [
 
 export const SEPARATORS = [
   { value: "line", label: "One under the other" },
+  { value: "labels", label: "One under the other, each named" },
   { value: "comma", label: "Comma ( , )" },
   { value: "dash", label: "Dash ( — )" },
   { value: "space", label: "Space" },
@@ -131,6 +132,12 @@ export function FormattedValue({ value, format }) {
 }
 
 const JOIN = { line: "\n", comma: ", ", dash: " — ", space: " " };
+// A part's name in a "labels" merge: its column's label without the notes in brackets
+// ("Date report signed (Date forwarded to Focal person) (mm/dd/yyyy)" -> "Date report signed").
+const partName = (c) => {
+  const label = String(c?.label ?? c?.key ?? "");
+  return label.replace(/_/g, " ").replace(/\s*\(.*?\)\s*/g, " ").replace(/\s+/g, " ").trim() || label;
+};
 
 // --- the numbering column and the record window's tabs -----------------------
 
@@ -214,7 +221,30 @@ export function displayColumns(sheetSettings, fallbackColumns = []) {
 }
 
 /**
- * A merged cell. Every part says on hover which column it is. One under the
+ * A part's column, popped up as a tag on hover (3 Dec 2026): at once, and over
+ * the cell's edge — the browser's own title tip was slow to show and easy to
+ * miss. A checkbox says yes or no too.
+ */
+function PartTip({ column, checked = null, children }) {
+  return (
+    <Tooltip
+      mouseEnterDelay={0.08}
+      placement="topLeft"
+      classNames={{ root: "ds-part-tip" }}
+      title={
+        <span className="ds-part-tip__tag">
+          {column.label}
+          {checked !== null && <b>{checked ? " · yes" : " · no"}</b>}
+        </span>
+      }
+    >
+      {children}
+    </Tooltip>
+  );
+}
+
+/**
+ * A merged cell. Every part says on hover which column it is (PartTip). One under the
  * other: the first in strong type. As a checklist: one line each, a checkbox
  * (green when checked, red when not) and its column's label in a colour of
  * its own — strong when checked, faded when not — a long label wrapping.
@@ -230,7 +260,8 @@ export function MergedValue({ row, merge }) {
           // Each line its own colour, by its place in the merge (datasets.css ds-chip-c0…c7).
           const tone = ` ds-chip-c${merge.columns.findIndex((x) => x.key === c.key) % 8}`;
           return (
-            <span key={c.key} title={b === null ? c.label : `${c.label}: ${b ? "yes" : "no"}`} className={`ds-chip${tone}${b === true ? " is-on" : b === false ? " is-off" : ""}`}>
+            <PartTip key={c.key} column={c} checked={b}>
+            <span className={`ds-chip${tone}${b === true ? " is-on" : b === false ? " is-off" : ""}`}>
                 {b === null ? (
                   <FormattedValue value={v} format={c.format} />
                 ) : (
@@ -240,8 +271,24 @@ export function MergedValue({ row, merge }) {
                   </>
                 )}
             </span>
+            </PartTip>
           );
         })}
+      </div>
+    );
+  }
+  // Each line after its column's name, without the notes in brackets:
+  // "Date routed to IIS: 01/07/2026" (dates and the days between them).
+  if (merge.separator === "labels") {
+    return (
+      <div className="ds-merged ds-merged-labels">
+        {parts.map((p) => (
+          <PartTip key={p.c.key} column={p.c}>
+            <div className="ds-merged-labelled">
+              <span className="ds-merged-name">{partName(p.c)}:</span> <FormattedValue value={p.v} format={p.c.format} />
+            </div>
+          </PartTip>
+        ))}
       </div>
     );
   }
@@ -249,9 +296,11 @@ export function MergedValue({ row, merge }) {
     return (
       <div className="ds-merged">
         {parts.map((p, i) => (
-          <div key={p.c.key} title={p.c.label} className={i === 0 ? "ds-merged-lead" : "ds-merged-rest"}>
-            <FormattedValue value={p.v} format={p.c.format} />
-          </div>
+          <PartTip key={p.c.key} column={p.c}>
+            <div className={i === 0 ? "ds-merged-lead" : "ds-merged-rest"}>
+              <FormattedValue value={p.v} format={p.c.format} />
+            </div>
+          </PartTip>
         ))}
       </div>
     );
@@ -260,9 +309,9 @@ export function MergedValue({ row, merge }) {
   return parts.map((p, i) => (
     <span key={p.c.key}>
       {i > 0 && join}
-      <span className="ds-merged-part" title={p.c.label}>
-        {formatText(p.v, p.c.format)}
-      </span>
+      <PartTip column={p.c}>
+        <span className="ds-merged-part">{formatText(p.v, p.c.format)}</span>
+      </PartTip>
     </span>
   ));
 }
@@ -273,10 +322,11 @@ export const mergedText = (row, merge) =>
     .map((c) => {
       const v = row?.data?.[c.key];
       if (c.format === "checkbox" && asBool(v) !== null) return `${asBool(v) ? "✔" : "✘"} ${c.label}`;
-      return formatText(v, c.format);
+      const text = formatText(v, c.format);
+      return text && merge.separator === "labels" ? `${partName(c)}: ${text}` : text;
     })
     .filter(Boolean)
-    .join(merge.separator === "line" || merge.separator === "chips" ? " — " : JOIN[merge.separator] || " ");
+    .join(["line", "labels", "chips"].includes(merge.separator) ? " — " : JOIN[merge.separator] || " ");
 
 /** A merged column's heading: its name, and on hover what it holds and from which columns. */
 export function MergedHeading({ merge, label }) {

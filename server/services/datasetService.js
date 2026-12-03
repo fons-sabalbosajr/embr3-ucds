@@ -597,6 +597,74 @@ async function allRowsCompact(year, key, sheet, limit = 60000) {
   return { columns, rows: list, truncated: cache.rows.length > limit, version: cache.version };
 }
 
+// --- a sheet's establishments on the map (3 Dec 2026) ----------------------------
+//
+// The columns holding a row's place — latitude and longitude, or one column
+// with both ("15.07, 120.62") — and its name and address, found by heading.
+// Each row with a readable point is sent as [id, lat, lng, name, address,
+// province, outside]: a few hundred kilobytes for the largest sheet, where the
+// whole sheet is several megabytes. A pair typed the wrong way round is read
+// the right way; one outside Region III is kept and marked.
+
+const MAP_REGION = { lat: [14.3, 16.7], lng: [119.5, 122.4] };
+const plainHeading = (c) => String(c).replace(/_/g, ' ').replace(/\s*\(.*?\)\s*/g, ' ').replace(/\s+/g, ' ').trim();
+const LAT_HEADING = /^(lat|latitude)$/i;
+const LNG_HEADING = /^(long|longitude|longtitude|lng|lon)$/i;
+const BOTH_HEADING = /^(coordinates|coordinate|gps|gps coordinates|geo ?location|location|lat ?, ?long)$/i;
+const mapNumber = (v) => {
+  const n = typeof v === 'number' ? v : parseFloat(String(v ?? '').replace(/\s+/g, '').replace(/[^0-9.-]/g, ''));
+  return Number.isFinite(n) ? n : null;
+};
+const within = (v, [lo, hi]) => v != null && v >= lo && v <= hi;
+
+/** [lat, lng, outside] for a pair, swapped back if typed the wrong way round; null if none. */
+function mapPoint(a, b) {
+  if (a == null || b == null || (a === 0 && b === 0)) return null;
+  if (within(a, MAP_REGION.lat) && within(b, MAP_REGION.lng)) return [a, b, 0];
+  if (within(b, MAP_REGION.lat) && within(a, MAP_REGION.lng)) return [b, a, 0];
+  return Math.abs(a) <= 90 && Math.abs(b) <= 180 ? [a, b, 1] : null;
+}
+
+/** A sheet's map columns, from its headings: { lat, lng } or { both }, with its name, address, city and province; null if it has none. */
+function mapColumns(columns) {
+  const find = (re) => columns.find((c) => re.test(plainHeading(c)));
+  const lat = find(LAT_HEADING);
+  const lng = find(LNG_HEADING);
+  const both = lat && lng ? null : find(BOTH_HEADING);
+  if (!(lat && lng) && !both) return null;
+  const pair = datasetSettings.nameAndAddress(columns);
+  const name = pair?.name || columns.find((c) => /name|firm|company|proponent|project|establishment|lgu|municipality/i.test(c) && !/inspector|handler|staff|enmo|focal/i.test(c)) || null;
+  // "Location" holding the coordinates is no address.
+  const address = pair?.address && pair.address !== both ? pair.address : null;
+  return { lat: lat || null, lng: lng || null, both: both || null, name, address, province: find(/^province$/i) || null, city: find(/^(city|municipality|city\/municipality)$/i) || null };
+}
+
+/** A sheet's rows that have a place: { columns, points: [[id, lat, lng, name, address, province, outside]], total }. */
+async function sheetPoints(year, key, sheet) {
+  const cache = await sheetRows(year, key, sheet);
+  const headings = [];
+  const seen = new Set();
+  for (const r of cache.rows) for (const c of Object.keys(r.data || {})) if (!seen.has(c)) seen.add(c) && headings.push(c);
+  const cols = mapColumns(headings);
+  if (!cols) return { columns: null, points: [], total: cache.rows.length, version: cache.version };
+  const round = (n) => Math.round(n * 1e6) / 1e6;
+  const text = (v) => (v == null ? '' : String(v).replace(/_/g, ' ').trim());
+  const points = [];
+  for (const r of cache.rows) {
+    const d = r.data || {};
+    let p;
+    if (cols.lat) p = mapPoint(mapNumber(d[cols.lat]), mapNumber(d[cols.lng]));
+    else {
+      const parts = String(d[cols.both] ?? '').split(/[,;/]/).map(mapNumber).filter((n) => n != null);
+      p = parts.length === 2 ? mapPoint(parts[0], parts[1]) : null;
+    }
+    if (!p) continue;
+    const address = cols.address ? text(d[cols.address]) : [text(d[cols.city]), text(d[cols.province])].filter(Boolean).join(', ');
+    points.push([String(r._id), round(p[0]), round(p[1]), text(cols.name ? d[cols.name] : '') || `Row ${r.n}`, address, text(cols.province ? d[cols.province] : ''), p[2]]);
+  }
+  return { columns: cols, points, total: cache.rows.length, version: cache.version };
+}
+
 // --- caching: the sheet memory, versions, and telling open screens (1 Dec 2026) ---
 //
 // A year table is read far more than it is written. So:
@@ -1007,6 +1075,8 @@ module.exports = {
   removeDataset,
   allRows,
   allRowsCompact,
+  sheetPoints,
+  mapColumns,
   columnValues,
   versionOf,
   changed,

@@ -992,6 +992,16 @@ async function listDockets(req, res, next) {
   }
 }
 
+// The Legal Docket's case for a docket number, for a Legal document's page (3 Dec 2026).
+async function legalDocketCase(req, res, next) {
+  try {
+    if (!legalOnly(req, res)) return undefined;
+    return res.json(await dockets.legalCaseOf(await principalOf(req), req.query.docketNo));
+  } catch (error) {
+    return next(error);
+  }
+}
+
 // --- the upload tally ------------------------------------------------------------------
 
 async function uploadTally(req, res, next) {
@@ -1089,6 +1099,7 @@ module.exports = {
   nextDocket,
   claimDocket,
   listDockets,
+  legalDocketCase,
   uploadTally,
   checkUploads,
   uncheckUploads,

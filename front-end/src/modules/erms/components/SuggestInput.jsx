@@ -42,6 +42,9 @@ const SuggestInput = ({ id, value, onChange, fetcher, queryKey, onPick, placehol
           <span style={{ whiteSpace: "normal", wordBreak: "break-word" }}>{it.value}</span>
           {it.source === "register" ? (
             <Typography.Text type="secondary" style={{ fontSize: 12, flex: "none" }}>register</Typography.Text>
+          ) : it.docketCase && !(it.count > 0) ? (
+            // A case opened in the Legal Docket, not filed in ERMS yet (its firm fills from the case).
+            <Typography.Text type="secondary" style={{ fontSize: 12, flex: "none" }}>Legal Docket</Typography.Text>
           ) : (
             it.count > 1 && <Typography.Text type="secondary" style={{ fontSize: 12, flex: "none" }}>{it.count}×</Typography.Text>
           )}

@@ -27,7 +27,7 @@ export default function ProgressTrackerCard() {
           Progress Tracker
         </Space>
       }
-      style={{ maxWidth: 760 }}
+      style={{ height: "100%" }}
     >
       <Paragraph type="secondary">
         The UCD updating&rsquo;s progress, read live from the Planning Unit&rsquo;s SharePoint RAW files. Set the season and its folders there, and the public link people without an account use to follow the figures.

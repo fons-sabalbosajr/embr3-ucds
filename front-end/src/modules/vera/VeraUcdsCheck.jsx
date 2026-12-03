@@ -27,18 +27,19 @@ const errorText = (e, fallback) => e?.response?.data?.message || fallback;
 const SEVERITY_COLOR = { high: "red", medium: "gold", low: "default" };
 const SEVERITY_LABEL = { high: "Serious", medium: "To watch", low: "Entry" };
 const KEY = ["vera", "ucds-check"];
-// The tab a group's fix is made on: General Information for a missing title
-// or city and the coordinates; Clearances and Permits for the permit findings.
-const FIX_TAB = { missing: "1", "outside-region": "1" };
-// Fetched when a fix is opened: the record dialog brings the register's forms.
+// Fetched when a fix is opened: the fix dialog for the finding, and the whole
+// record dialog (with the register's forms) behind its "Open full record".
 const ProvinceModal = lazy(() => import("../ucds/province/ProvinceModal"));
+const VeraReviewFix = lazy(() => import("./VeraReviewFix"));
 
 const VeraUcdsCheck = ({ year }) => {
   const queryClient = useQueryClient();
   const [field, setField] = useState("all");
   const [certainOnly, setCertainOnly] = useState(false);
   const [selected, setSelected] = useState([]);
-  // The firm open to fix, and the firms saved since the check.
+  // The finding open to fix ({ groupKey, group, sample }), the whole record
+  // open from it, and the firms saved since the check.
+  const [reviewFix, setReviewFix] = useState(null);
   const [fixing, setFixing] = useState(null);
   const [edited, setEdited] = useState(() => new Set());
   const { isDark } = useTheme();
@@ -165,10 +166,11 @@ const VeraUcdsCheck = ({ year }) => {
     },
   ];
 
-  // The quick fix (2 Dec 2026): the firm opens over the check, on the tab
-  // that holds what VERA saw, already editing where the account may edit
-  // its province. Saved, the row is marked edited; the next check confirms it.
-  const fixColumn = (groupKey) => ({
+  // The quick fix (3 Dec 2026): a dialog made for the finding — the missing
+  // title or city, the coordinates, that permit's columns, the firms sharing
+  // a permit — not the firm's whole record (which it can still open). Saved,
+  // the row is marked edited; the next check confirms it.
+  const fixColumn = (group) => ({
     title: "",
     key: "fix",
     width: 96,
@@ -179,8 +181,8 @@ const VeraUcdsCheck = ({ year }) => {
           <Tag color="green" icon={<CheckOutlined />} style={{ marginInlineEnd: 0 }}>Edited</Tag>
         </Tooltip>
       ) : (
-        <Tooltip title={FIX_TAB[groupKey] === "1" ? "Open the firm's General Information to correct it" : "Open the firm's Clearances and Permits to correct it"}>
-          <Button size="small" type="primary" ghost icon={<EditOutlined />} disabled={!x.sort_key} onClick={() => setFixing({ sort_key: x.sort_key, tab: FIX_TAB[groupKey] || "3" })}>
+        <Tooltip title="Correct what VERA saw, here">
+          <Button size="small" type="primary" ghost icon={<EditOutlined />} disabled={!x.sort_key} onClick={() => setReviewFix({ groupKey: group.key, group, sample: x })}>
             Fix
           </Button>
         </Tooltip>
@@ -363,7 +365,7 @@ const VeraUcdsCheck = ({ year }) => {
                       {r.law} — the enacted text, in VERA&rsquo;s law library. Open a firm&rsquo;s Clearances and Permits tab to read each section.
                     </Text>
                   )}
-                  <Table size="small" rowKey={(x, i) => `${x.sort_key}-${i}`} columns={[...reviewColumns, fixColumn(r.key)]} dataSource={r.samples} pagination={{ pageSize: 10 }} tableLayout="fixed" />
+                  <Table size="small" rowKey={(x, i) => `${x.sort_key}-${i}`} columns={[...reviewColumns, fixColumn(r)]} dataSource={r.samples} pagination={{ pageSize: 10 }} tableLayout="fixed" />
                 </Space>
               ),
             }))}
@@ -371,7 +373,26 @@ const VeraUcdsCheck = ({ year }) => {
         </Card>
       )}
 
-      {/* The firm, to fix what VERA saw. */}
+      {/* The finding, to fix where VERA saw it. */}
+      {reviewFix && (
+        <Suspense fallback={null}>
+          <VeraReviewFix
+            fix={reviewFix}
+            me={me}
+            onClose={() => setReviewFix(null)}
+            onSaved={(sortKey) => {
+              setEdited((s) => new Set(s).add(sortKey));
+              setReviewFix(null);
+            }}
+            onOpenFull={(sort_key, tab) => {
+              setReviewFix(null);
+              setFixing({ sort_key, tab, from: reviewFix.sample.sort_key });
+            }}
+          />
+        </Suspense>
+      )}
+
+      {/* The whole record, opened from a fix. */}
       <Modal open={Boolean(fixing)} onCancel={() => setFixing(null)} footer={null} width={1100} destroyOnHidden title={<Space><EditOutlined />Fix {fixing?.sort_key}</Space>}>
         {fixing && (
           <Suspense fallback={null}>
@@ -384,7 +405,7 @@ const VeraUcdsCheck = ({ year }) => {
               startEditing
               onClose={() => setFixing(null)}
               handleReload={async () => {
-                setEdited((s) => new Set(s).add(fixing.sort_key));
+                setEdited((s) => new Set(s).add(fixing.from || fixing.sort_key));
                 setFixing(null);
               }}
             />

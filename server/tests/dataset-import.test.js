@@ -234,3 +234,41 @@ describe('a year table\'s column widths', () => {
     expect(ds.widthOf('900')).toBeNull();
   });
 });
+
+describe('merges suggested for a year table (3 Dec 2026)', () => {
+  const cols = (keys, formats = {}) => keys.map((key) => ({ key, format: formats[key] || 'text', hidden: false }));
+
+  it('joins the families of columns the 2026 sheets carry side by side', () => {
+    const list = ds.suggestMerges(
+      cols(
+        ['Serial_No', 'AIR SURVEY (8749)', 'WATER SURVEY (9275)', 'HAZWASTE SURVEY (6969)', 'Longitude', 'Latitude', 'Barangay', 'City', 'Province', 'SECTION/UNIT IN CHARGED', 'INSPECTOR / HANDLER', 'Date Surveyed (mm/dd/yyyy)', 'Date routed to IIS (mm/dd/yyyy)', 'Date Report signed (mm/dd/yyyy)', 'TOTAL NUMBER OF DAYS (Date surveyed VS Date routed)'],
+        { 'AIR SURVEY (8749)': 'checkbox', 'WATER SURVEY (9275)': 'checkbox', 'HAZWASTE SURVEY (6969)': 'checkbox' }
+      ),
+      { serial: 'Serial_No' }
+    );
+    const by = Object.fromEntries(list.map((m) => [m.id, m]));
+    expect(by['auto-checklist']).toMatchObject({ separator: 'chips', columns: ['AIR SURVEY (8749)', 'WATER SURVEY (9275)', 'HAZWASTE SURVEY (6969)'] });
+    expect(by['auto-coordinates'].columns).toEqual(['Latitude', 'Longitude']);
+    expect(by['auto-location'].columns).toEqual(['Barangay', 'City', 'Province']);
+    expect(by['auto-section-inspector'].columns).toEqual(['SECTION/UNIT IN CHARGED', 'INSPECTOR / HANDLER']);
+    const dates = list.find((m) => m.id.startsWith('auto-dates'));
+    expect(dates).toMatchObject({ separator: 'labels', label: 'Date surveyed to report signed' });
+    expect(dates.columns).toHaveLength(4);
+    // No column in two merges, and never the numbering column.
+    const all = list.flatMap((m) => m.columns);
+    expect(new Set(all).size).toBe(all.length);
+    expect(all).not.toContain('Serial_No');
+  });
+
+  it('keeps a permit with its own dates, not a letter dated further along, and leaves taken columns', () => {
+    const list = ds.suggestMerges(cols(['ECC NO', 'Category', 'Date ECC Issued', 'Remarks', 'Notes', 'Other', 'Advise Letter/Notice Date Issued', 'Tracking of Reports (To be filled out by Planning Section)', 'ENMO Assigned']), { taken: ['Category'] });
+    expect(list.find((m) => m.id === 'auto-permit').columns).toEqual(['ECC NO', 'Date ECC Issued']);
+    expect(list.some((m) => m.id === 'auto-section-inspector')).toBe(false);
+  });
+
+  it('suggests, for saved settings, only what is not merged yet', () => {
+    const settings = { sheets: [{ name: 'S', serial: '', columns: cols(['Lat', 'Long', 'Remarks']), merges: [{ id: 'm', columns: ['Lat', 'Remarks'] }] }] };
+    expect(ds.suggestionsFor(settings, 2026)).toEqual({});
+    expect(ds.suggestionsFor({ sheets: [{ ...settings.sheets[0], merges: [] }] }, 2026).S[0].columns).toEqual(['Lat', 'Long']);
+  });
+});

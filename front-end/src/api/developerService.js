@@ -30,3 +30,15 @@ export const purgeNonHumanLogs = async ({ dryRun = true } = {}) => {
   const res = await ax.post(`${API_BASE}/dev/activity-logs/purge-non-human`, { dryRun });
   return res.data;
 };
+
+/** System Settings › Overview & maintenance: the application at a glance. */
+export const getDevOverview = async () => {
+  const res = await ax.get(`${API_BASE}/dev/overview`);
+  return res.data;
+};
+
+/** Forget the server's short-lived caches; each is read again on demand. */
+export const clearServerCaches = async () => {
+  const res = await ax.post(`${API_BASE}/dev/caches/clear`);
+  return res.data;
+};

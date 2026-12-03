@@ -1,0 +1,693 @@
+/* The Legal Docket (modules/legal): its tables, case window and forms. */
+
+.lg-page .ucds-toolbar.lg-toolbar {
+  margin-bottom: 8px;
+}
+.lg-card .ant-card-head {
+  min-height: 40px;
+}
+
+/* The docket number: monospace, the Legal Docket's colour; a link to its Drive folder. */
+.lg-docket {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 12.5px;
+  white-space: nowrap;
+}
+.lg-docket.is-strong {
+  font-weight: 600;
+  color: #722ed1;
+}
+body[data-theme="dark"] .lg-docket.is-strong {
+  color: #b37feb;
+}
+.lg-docket.is-preview {
+  font-size: 16px;
+  padding: 2px 10px;
+  border-radius: 6px;
+  background: rgba(146, 84, 222, 0.1);
+}
+.lg-mono {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 12px;
+}
+.lg-status {
+  margin-inline-end: 0;
+  white-space: normal;
+  line-height: 1.3;
+}
+.lg-tags .ant-tag {
+  margin: 1px 4px 1px 0;
+}
+.lg-violation {
+  background: rgba(207, 19, 34, 0.08);
+  color: #a8071a;
+}
+body[data-theme="dark"] .lg-violation {
+  background: rgba(255, 77, 79, 0.15);
+  color: #ff7875;
+}
+.lg-days {
+  font-variant-numeric: tabular-nums;
+}
+.lg-table .lg-row-closed td {
+  opacity: 0.62;
+}
+.lg-tc-past {
+  color: #d46b08;
+  font-weight: 600;
+}
+
+/* The section picker. */
+.lg-sections-pick {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  max-width: 420px;
+}
+.lg-sections-pick .ant-checkbox-group {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 4px 12px;
+}
+
+/* A field in a form: its label (and the workbook's band), then the box. */
+.lg-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 6px 8px;
+  border-radius: 6px;
+  border: 1px solid transparent;
+}
+.lg-field.is-flagged {
+  border-color: #fa8c16;
+  background: rgba(250, 140, 22, 0.06);
+}
+.lg-field.is-changed {
+  border-color: rgba(56, 158, 13, 0.55);
+}
+.lg-field__label {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 12px;
+  font-weight: 600;
+  opacity: 0.85;
+}
+.lg-field__band {
+  font-weight: 400;
+  font-size: 10.5px;
+  opacity: 0.55;
+  text-transform: uppercase;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.lg-field__value {
+  min-height: 24px;
+  font-size: 13.5px;
+  overflow-wrap: anywhere;
+}
+.lg-required {
+  color: #cf1322;
+}
+
+/* The case window. */
+.lg-window-docket {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  opacity: 0.8;
+}
+.lg-window-company {
+  max-width: 560px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.lg-window-tabs {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+.lg-window-tabs .ant-tabs-content-holder,
+.lg-window-tabs .ant-tabs-content,
+.lg-window-tabs .ant-tabs-tabpane {
+  height: 100%;
+  min-height: 0;
+}
+.lg-window-pane {
+  height: 100%;
+  overflow: auto;
+  padding: 4px 4px 12px;
+}
+.lg-window-focus {
+  margin-bottom: 6px;
+}
+.lg-window-foot {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.lg-tab-count {
+  font-size: 11px;
+  opacity: 0.5;
+  margin-left: 2px;
+}
+.lg-tab-flag {
+  color: #d46b08;
+  font-weight: 600;
+}
+.lg-history__change {
+  font-size: 12.5px;
+  padding-left: 4px;
+}
+.lg-history__field {
+  opacity: 0.7;
+}
+.lg-changes {
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+/* Suggestions while typing: the value, where it comes from, its address. */
+.lg-suggest {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  white-space: normal;
+}
+.lg-suggest__value {
+  font-weight: 500;
+}
+.lg-suggest__sub {
+  flex-basis: 100%;
+  font-size: 11.5px;
+  opacity: 0.6;
+}
+
+/* Opening a case. */
+.lg-new-head {
+  display: flex;
+  align-items: flex-end;
+  gap: 24px;
+  flex-wrap: wrap;
+}
+.lg-summary-row td {
+  background: rgba(146, 84, 222, 0.06) !important;
+}
+
+@media print {
+  .ant-layout-sider,
+  .page-header-actions,
+  .lg-toolbar {
+    display: none !important;
+  }
+}
+
+/* Merged columns (MergedCell): one under the other, each part named on hover. */
+.lg-merged {
+  line-height: 1.4;
+  white-space: normal;
+}
+.lg-merged__lead {
+  font-weight: 600;
+}
+.lg-merged__rest,
+.lg-merged__line {
+  font-size: 12px;
+}
+.lg-merged__rest {
+  opacity: 0.8;
+}
+.lg-merged__name {
+  opacity: 0.6;
+}
+.lg-merged > div,
+.lg-merged > span {
+  cursor: help;
+}
+.lg-merged .lg-tags .ant-tag {
+  font-size: 11px;
+  line-height: 16px;
+  padding: 0 4px;
+}
+.lg-part-tip .ant-tooltip-inner {
+  min-height: 0;
+  padding: 2px 8px;
+  border-radius: 10px;
+  font-size: 12px;
+  background: #722ed1;
+}
+.lg-part-tip .ant-tooltip-arrow::before {
+  background: #722ed1;
+}
+
+/* The case window: a section's heading inside a combined tab. */
+.lg-window-section + .lg-window-section {
+  margin-top: 10px;
+}
+.lg-window-section__head {
+  font-size: 11.5px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: #722ed1;
+  border-bottom: 1px solid rgba(146, 84, 222, 0.25);
+  padding: 2px 8px 4px;
+  margin-bottom: 4px;
+}
+body[data-theme="dark"] .lg-window-section__head {
+  color: #b37feb;
+}
+
+/* The register link and the requests for approval. */
+.lg-register-card {
+  margin-bottom: 10px;
+  border-color: rgba(47, 158, 68, 0.35);
+}
+.lg-firm-line {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.lg-firm-sub {
+  font-size: 12px;
+  opacity: 0.7;
+}
+.lg-match-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr) auto;
+  gap: 10px;
+  align-items: center;
+  padding: 6px 0;
+  border-bottom: 1px dashed rgba(128, 128, 128, 0.25);
+}
+.lg-match-why {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.lg-address-builder {
+  margin-top: 4px;
+}
+.lg-stat-on {
+  border-color: #9254de;
+  box-shadow: 0 0 0 1px #9254de inset;
+}
+.lg-builtin-list {
+  font-size: 12px;
+  opacity: 0.7;
+  line-height: 1.5;
+}
+
+/* The TC schedule as a calendar (LegalTcSchedule.jsx). */
+.lg-cal-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 4px 4px 10px;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.lg-cal-title {
+  font-size: 16px;
+  font-weight: 600;
+  margin-left: 6px;
+}
+.lg-calendar .ant-picker-calendar-date-content {
+  height: 78px !important;
+}
+.lg-cal-cell {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.lg-cal-item {
+  font-size: 11px;
+  line-height: 16px;
+  padding: 0 4px;
+  border-radius: 3px;
+  border-left: 3px solid #9254de;
+  background: rgba(146, 84, 222, 0.1);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  cursor: pointer;
+}
+.lg-cal-item:hover {
+  background: rgba(146, 84, 222, 0.2);
+}
+.lg-cal-item.is-past {
+  border-left-color: #fa8c16;
+  background: rgba(250, 140, 22, 0.12);
+}
+.lg-cal-item.is-held {
+  border-left-color: #52c41a;
+  background: rgba(82, 196, 26, 0.1);
+}
+.lg-cal-more {
+  font-size: 11px;
+  opacity: 0.6;
+  padding-left: 4px;
+}
+.lg-cal-month {
+  font-size: 12px;
+  padding-top: 4px;
+}
+.lg-cal-legend {
+  font-size: 12px;
+  opacity: 0.75;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.lg-cal-legend i {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  border-radius: 2px;
+  margin-left: 8px;
+  background: #9254de;
+}
+.lg-cal-legend i.is-past {
+  background: #fa8c16;
+}
+.lg-cal-legend i.is-held {
+  background: #52c41a;
+}
+
+/* The chosen day's conferences beside the calendar. */
+.lg-agenda .ant-card-body {
+  max-height: calc(100vh - 300px);
+  overflow: auto;
+}
+.lg-agenda-item {
+  display: grid;
+  grid-template-columns: 70px minmax(0, 1fr);
+  gap: 8px;
+  padding: 8px 0;
+  border-bottom: 1px dashed rgba(128, 128, 128, 0.25);
+}
+.lg-agenda-item.is-past .lg-agenda-time {
+  color: #d46b08;
+}
+.lg-agenda-time {
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  color: #722ed1;
+}
+.lg-agenda-body {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.lg-agenda-company {
+  font-weight: 500;
+}
+
+/* Scheduling a conference. */
+.lg-tc-picked {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 8px 10px;
+  border-radius: 6px;
+  background: rgba(146, 84, 222, 0.06);
+}
+.lg-tc-sameday {
+  font-size: 12px;
+  line-height: 1.6;
+  max-height: 150px;
+  overflow: auto;
+}
+
+/* A technical conference now, or about to start (tcAlarm.jsx): a moving gradient. */
+@keyframes lg-live-flow {
+  0% { background-position: 0% 50%; }
+  50% { background-position: 100% 50%; }
+  100% { background-position: 0% 50%; }
+}
+@keyframes lg-live-pulse {
+  0%, 100% { box-shadow: 0 0 0 0 rgba(245, 34, 45, 0.55); }
+  60% { box-shadow: 0 0 0 6px rgba(245, 34, 45, 0); }
+}
+@keyframes lg-live-ring {
+  0%, 100% { transform: rotate(0); }
+  10%, 30% { transform: rotate(-16deg); }
+  20%, 40% { transform: rotate(16deg); }
+  50% { transform: rotate(0); }
+}
+.lg-cal-item.is-now,
+.lg-agenda-item.is-now,
+.lg-live-banner.is-now {
+  background: linear-gradient(120deg, #f5222d, #fa8c16, #9254de, #f5222d);
+  background-size: 300% 300%;
+  animation: lg-live-flow 3s ease infinite, lg-live-pulse 1.6s ease-out infinite;
+  color: #fff;
+}
+.lg-cal-item.is-soon,
+.lg-agenda-item.is-soon,
+.lg-live-banner.is-soon {
+  background: linear-gradient(120deg, #fadb14, #fa8c16, #ffd666, #fadb14);
+  background-size: 300% 300%;
+  animation: lg-live-flow 4s ease infinite;
+  color: #3d2c00;
+}
+.lg-cal-item.is-now {
+  border-left-color: #fff;
+  font-weight: 600;
+}
+.lg-agenda-item.is-now,
+.lg-agenda-item.is-soon {
+  border-radius: 8px;
+  padding: 8px 10px;
+  border-bottom: 0;
+  margin: 4px 0;
+}
+.lg-agenda-item.is-now .lg-agenda-time,
+.lg-agenda-item.is-now a,
+.lg-agenda-item.is-now .ant-typography {
+  color: #fff !important;
+}
+.lg-live-pill {
+  display: inline-block;
+  margin-left: 6px;
+  padding: 0 6px;
+  border-radius: 8px;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  background: #fff;
+  color: #cf1322;
+}
+.lg-live-pill.is-soon {
+  color: #ad6800;
+}
+.lg-live-banner {
+  border-radius: 10px;
+  padding: 10px 14px;
+  margin-bottom: 10px;
+}
+.lg-live-banner__head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-weight: 700;
+  font-size: 15px;
+}
+.lg-live-bell {
+  font-size: 18px;
+  animation: lg-live-ring 1.4s ease-in-out infinite;
+  transform-origin: 50% 0;
+}
+.lg-live-banner__list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-top: 6px;
+}
+.lg-live-banner__item {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 12px;
+  font-size: 13px;
+}
+.lg-live-banner__when {
+  opacity: 0.85;
+  font-size: 12px;
+}
+/* The app-wide notice as a conference starts. */
+.lg-tc-alarm.is-now {
+  border-left: 4px solid #f5222d;
+  animation: lg-live-pulse 1.6s ease-out infinite;
+}
+@media (prefers-reduced-motion: reduce) {
+  .lg-cal-item.is-now,
+  .lg-agenda-item.is-now,
+  .lg-live-banner.is-now,
+  .lg-cal-item.is-soon,
+  .lg-agenda-item.is-soon,
+  .lg-live-banner.is-soon,
+  .lg-live-bell,
+  .lg-tc-alarm.is-now {
+    animation: none;
+  }
+}
+.lg-table .lg-row-now > td {
+  background: linear-gradient(120deg, rgba(245, 34, 45, 0.22), rgba(250, 140, 22, 0.22), rgba(146, 84, 222, 0.22)) !important;
+  background-size: 300% 300% !important;
+  animation: lg-live-flow 3s ease infinite;
+  font-weight: 600;
+}
+.lg-table .lg-row-soon > td {
+  background: rgba(250, 219, 20, 0.22) !important;
+}
+
+/* The dashboard (LegalDashboard.jsx). */
+.lg-kpi .ant-statistic-title {
+  font-size: 12.5px;
+}
+.lg-kpi__extra {
+  font-size: 12px;
+  opacity: 0.65;
+  margin-top: 2px;
+}
+.lg-province-open {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  font-size: 12px;
+  margin-top: 6px;
+}
+@keyframes lg-live-blink {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.35; }
+}
+.lg-live-dot {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  font-weight: 600;
+  color: #389e0d;
+  padding: 2px 10px;
+  border-radius: 12px;
+  background: rgba(82, 196, 26, 0.12);
+}
+.lg-live-dot::before {
+  content: "";
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #52c41a;
+  animation: lg-live-blink 1.6s ease-in-out infinite;
+}
+.lg-live-dot.is-busy::before {
+  background: #faad14;
+}
+
+/* No horizontal scroll bar in the Legal Docket's dialogs (3 Dec 2026): Ant
+   Design's row gutters reach past the body by half a gutter on each side;
+   the body and the case window's panes keep to their width. A table still
+   scrolls sideways inside itself when it must. */
+.lg-modal .ant-modal-body,
+.lg-window .ant-modal-body,
+.lg-window-pane {
+  overflow-x: hidden;
+}
+.lg-modal .ant-row,
+.lg-window .ant-row,
+.lg-form.ant-row {
+  margin-left: 0 !important;
+  margin-right: 0 !important;
+}
+.lg-modal .ant-modal-content,
+.lg-window .ant-modal-content {
+  max-width: 100%;
+}
+.lg-match-row {
+  min-width: 0;
+}
+.lg-match-row > * {
+  min-width: 0;
+}
+
+/* The dashboard's TC calendar: a month, each day's count. */
+.lg-dash-cal .ant-picker-calendar-mini {
+  border-radius: 6px;
+}
+.lg-dash-cal .ant-picker-cell .ant-picker-cell-inner {
+  position: relative;
+}
+.lg-dash-cal__count {
+  position: absolute;
+  top: -6px;
+  right: -8px;
+  min-width: 16px;
+  height: 16px;
+  padding: 0 4px;
+  border-radius: 8px;
+  font-size: 10px;
+  line-height: 16px;
+  font-weight: 700;
+  color: #fff;
+  background: #9254de;
+  pointer-events: auto;
+}
+.lg-dash-cal__count.is-now {
+  background: linear-gradient(120deg, #f5222d, #fa8c16, #9254de, #f5222d);
+  background-size: 300% 300%;
+  animation: lg-live-flow 3s ease infinite, lg-live-pulse 1.6s ease-out infinite;
+}
+.lg-dash-cal__count.is-soon {
+  background: #fa8c16;
+}
+.lg-dash-cal__day {
+  margin: 8px 0 2px;
+  padding-top: 8px;
+  border-top: 1px solid rgba(128, 128, 128, 0.2);
+}
+
+/* The cases ticked in a table, and what is done to them (LegalCasesPage). */
+.lg-selection-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  padding: 6px 12px;
+  margin-bottom: 8px;
+  border-radius: 6px;
+  background: rgba(146, 84, 222, 0.08);
+  border: 1px solid rgba(146, 84, 222, 0.3);
+}
+.lg-settings-scope {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 12px;
+  margin-bottom: 12px;
+  padding: 8px 10px;
+  border-radius: 6px;
+  background: rgba(146, 84, 222, 0.06);
+}
+
+/* The dashboard's conference lists: a few at a time, scrolling inside their box (PagedList). */
+.lg-paged__box {
+  max-height: 340px;
+  overflow-y: auto;
+  overflow-x: hidden;
+  padding-right: 4px;
+  scrollbar-width: thin;
+}
+.lg-paged__pages {
+  display: flex;
+  justify-content: flex-end;
+  align-items: center;
+  margin-top: 8px;
+  padding-top: 6px;
+  border-top: 1px solid rgba(128, 128, 128, 0.15);
+}

@@ -395,6 +395,8 @@ router.get(
   validate(docketScope.partial().extend({ limit: z.coerce.number().int().min(1).max(500).optional() }), 'query'),
   unitCtrl.listDockets
 );
+// The Legal Docket's case filed under a docket number (modules/legal, connected by the number).
+router.get('/api/erms/units/:unit/docket-case', ermsAccess, validate(folderUnitParam, 'params'), validate(z.object({ docketNo: z.string().trim().min(1).max(80) }), 'query'), unitCtrl.legalDocketCase);
 router.post('/api/erms/units/:unit/dockets', ermsAccess, validate(folderUnitParam, 'params'), validate(docketScope.extend({ note: optional(300) })), unitCtrl.claimDocket);
 
 // The upload tally: counts per person per day, and the supervisor's check.

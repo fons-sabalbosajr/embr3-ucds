@@ -123,6 +123,141 @@ function nameAndAddress(columns) {
   return name && address && name !== address ? { name, address } : null;
 }
 
+// ── Columns that read better as one (3 Dec 2026) ─────────────────────────────
+//
+// The year tables carry the same families of columns side by side: latitude
+// and longitude, the section and its inspector, a permit's number and its
+// dates, the run of report dates with the days between them, a checklist of
+// TRUE/FALSE columns, the address split into its parts. Each family is
+// suggested as one merged column; a column goes into one merge at most, and
+// nothing is suggested from hidden columns or the numbering column. A person
+// takes them or leaves them in Table settings; a new import starts with them.
+
+// The heading without its notes in brackets, underscores as spaces ("TOTAL_NUMBER_OF_DAYS").
+const plainOf = (c) => String(c).replace(/_/g, ' ').replace(/\s*\(.*?\)\s*/g, ' ').replace(/\s+/g, ' ').trim();
+const spaced = (c) => String(c).replace(/_/g, ' ');
+// "Date Report signed (Date forwarded to Focal person) (mm/dd/yyyy)" -> "Date report signed".
+const shortLabel = (c) => headerLabel(plainOf(c)) || headerLabel(c);
+const DAY_COUNT = /total (number|no) of days|prescribed days/i;
+const LAT = /^(lat|latitude)$/i;
+const LONG = /^(long|longitude|longtitude|lng)$/i;
+const SECTION = /section|unit in[ -]?charge|in-?charged/i;
+const INSPECTOR = /inspector|handler|enmo assigned/i;
+const PERMIT_NO = /(reference|permit|clearance|ecc|cnc|wwdp|pto)\s*(no|number)|^referenceno$|^(ecc|cnc|wwdp|pto)\b.*\breference/i;
+const PERMIT_TYPE = /^type of (permit|clearance)|^category$/i;
+const PERMIT_DATE = /date (permit |ecc |cnc )?(issued|of issuance|approved)|^decisiondate$|^date (ecc|cnc) issued$|permit validity|^validity|expir/i;
+const ADDRESS_PART = /^(street|barangay|brgy|city|municipality|city\/municipality|covered municipality\/ies|province)$/i;
+const INDUSTRY = /industry|psic|project type|sub-?type/i;
+const NOV = /docket|pab case|nov issued|issuance of nov|recommendation for nov/i;
+const YES_NO = /\(y\/n\)/i;
+
+/**
+ * Merges suggested for a sheet's columns. `columns`: [{ key, format, hidden,
+ * group }] in the sheet's order; `taken`: column keys already in a merge.
+ */
+function suggestMerges(columns, { taken = [], serial = '', year = null } = {}) {
+  const used = new Set([...taken, serial].filter(Boolean));
+  const open = columns.filter((c) => !c.hidden && !used.has(c.key));
+  const free = (c) => c && !used.has(c.key);
+  const out = [];
+  const add = (id, label, cols, separator, description) => {
+    const keys = [...new Set(cols.filter(free).map((c) => c.key))];
+    if (keys.length < 2) return;
+    keys.forEach((k) => used.add(k));
+    out.push({ id: `auto-${id}`, label, columns: keys, separator, description });
+  };
+  const find = (re, test = plainOf) => open.find((c) => free(c) && re.test(test(c.key)));
+  const all = (re, test = plainOf) => open.filter((c) => free(c) && re.test(test(c.key)));
+
+  // A checklist: three or more TRUE/FALSE columns (the laws a survey covers).
+  const checks = all(/./).filter((c) => c.format === 'checkbox');
+  if (checks.length >= 3) {
+    const group = checks[0].group && !/^other details$/i.test(checks[0].group) ? checks[0].group : 'Checklist';
+    add('checklist', group, checks, 'chips', `${checks.length} checkboxes in one, one line each, ticked or not.`);
+  }
+
+  // The coordinates, latitude first — unless the sheet already has them in one column.
+  if (!open.some((c) => /^coordinates$/i.test(plainOf(c.key)))) {
+    const lat = find(LAT);
+    const long = find(LONG);
+    if (lat && long) add('coordinates', 'Coordinates', [lat, long], 'comma', 'Latitude, longitude.');
+  }
+
+  // The section and who handles the firm. Of several section columns ("2025
+  // SECTION", "2026 SECTION"), the year's own, else the last.
+  // By the heading without its notes: "Tracking of reports (… Planning Section)" is no section.
+  const sections = all(SECTION);
+  const section = sections.find((c) => year && String(c.key).includes(String(year))) || sections[sections.length - 1];
+  const inspector = find(INSPECTOR);
+  if (section && inspector) add('section-inspector', 'Section and inspector', [section, inspector], 'line', 'The section or unit in charge, its inspector or handler under it.');
+
+  // A permit: its number, and its kind and dates written next to it (three
+  // columns either side) — not another date further along ("Advise letter/
+  // notice date issued").
+  const permitNo = find(PERMIT_NO, spaced);
+  if (permitNo && permitNo.format !== 'iis') {
+    const at = open.indexOf(permitNo);
+    const near = open.filter((c, i) => Math.abs(i - at) <= 3 && free(c) && c !== permitNo && !NOV.test(c.key) && !/advise|notice|letter/i.test(c.key));
+    const parts = [permitNo, near.find((c) => PERMIT_TYPE.test(plainOf(c.key))), ...near.filter((c) => PERMIT_DATE.test(spaced(c.key)))].filter(Boolean);
+    const name = /^referenceno$/i.test(permitNo.key) ? 'Reference no' : shortLabel(permitNo.key);
+    add('permit', `${name} and dates`, parts, 'labels', 'The permit or clearance number, its kind and its dates, each named.');
+  }
+
+  // The notice of violation: docket, case number, date issued.
+  add('nov', 'Notice of violation', all(NOV, (k) => k), 'labels', 'The docket and case numbers and the date the NOV was issued, each named.');
+
+  // The industry: type, sub-type, classification and PSIC code.
+  add('industry', 'Industry', all(INDUSTRY, (k) => k), 'line', 'Project type, sub-type, classification and PSIC code, one under the other.');
+
+  // The address in its parts: barangay, city, province.
+  add('location', 'Location', all(ADDRESS_PART), 'comma', 'Street, barangay, city or municipality and province.');
+
+  // Yes/no requirements: "With letter? (Y/N)".
+  add('requirements', 'Requirements', all(YES_NO, (k) => k), 'labels', 'Each yes/no requirement, named.');
+
+  // Pairs written side by side: an amount and its share ("Biodegradable (kg/day)",
+  // "Bio (%)"), the month and quarter reported, the source of a complaint and its details.
+  open.forEach((c, i) => {
+    const next = open[i + 1];
+    if (free(c) && free(next) && /\(kg\/day\)\s*$/i.test(c.key) && /\(%\)\s*$/i.test(next.key)) {
+      add(`share-${i}`, shortLabel(c.key), [c, next], 'line', `${shortLabel(c.key)} in kg/day, its share under it.`);
+    }
+  });
+  add('reported-co', 'Reported to CO', all(/^reported to co/i, (k) => k), 'comma', 'The month and the quarter reported to the Central Office.');
+  add('complaint-source', 'Source of complaint', all(/^source of complaints?/i, (k) => k), 'line', 'How the complaint came in, who sent it under it.');
+
+  // The report's dates and the days between them: each unbroken run of
+  // three or more (two dates at least) as one, each line named. A run of
+  // more than six is two: the dates, and the days.
+  // By the heading without its notes ("Status (… with date of last updates)"
+  // is no date), and never a link, a number or a checkbox ("Signed document").
+  const isCount = (c) => DAY_COUNT.test(spaced(c.key));
+  const isDate = (c) => !isCount(c) && (c.format === 'date' || (isDateHeader(plainOf(c.key)) && !['url', 'iis', 'checkbox', 'amount', 'number'].includes(c.format)));
+  let run = [];
+  const flush = () => {
+    const dates = run.filter(isDate);
+    if (run.length >= 3 && dates.length >= 2) {
+      const counts = run.filter(isCount);
+      const name = `${shortLabel(dates[0].key)} to ${shortLabel(dates[dates.length - 1].key).replace(/^date (of )?/i, '')}`;
+      if (run.length > 6 && counts.length >= 2) {
+        add(`dates-${out.length}`, name, dates, 'labels', 'The report dates, each named.');
+        add(`days-${out.length}`, 'Days taken', counts, 'labels', 'The days between the report dates, each named.');
+      } else {
+        add(`dates-${out.length}`, name, run, 'labels', 'The report dates and the days between them, each named.');
+      }
+    }
+    run = [];
+  };
+  for (const c of columns) {
+    if (c.hidden || c.key === serial) continue;
+    if (free(c) && (isDate(c) || isCount(c))) run.push(c);
+    else flush();
+  }
+  flush();
+
+  return out;
+}
+
 /** A sheet's settings worked out from its columns and some of its rows. */
 function autoSheet(sheet, rows) {
   const columns = sheet.columns.map((key) => {
@@ -152,7 +287,23 @@ function autoSheet(sheet, rows) {
         },
       ]
     : [];
-  return { name: sheet.name, label: sheet.name, hidden: false, serial: serialColumn(sheet.columns), columns, merges };
+  const serial = serialColumn(sheet.columns);
+  // The families of columns that read better as one (suggestMerges).
+  merges.push(...suggestMerges(columns, { taken: merges.flatMap((m) => m.columns), serial, year: sheet.year }));
+  return { name: sheet.name, label: sheet.name, hidden: false, serial, columns, merges };
+}
+
+/**
+ * The merges suggested for each sheet of saved settings, from the columns not
+ * merged yet: { [sheet name]: merges }. Table settings offers them.
+ */
+function suggestionsFor(settings, year) {
+  const out = {};
+  for (const s of settings?.sheets || []) {
+    const list = suggestMerges(s.columns || [], { taken: (s.merges || []).flatMap((m) => m.columns), serial: s.serial, year });
+    if (list.length) out[s.name] = list;
+  }
+  return out;
 }
 
 /**
@@ -213,7 +364,8 @@ function defaultAlign(format) {
 }
 // How a merged column's parts sit together: one under the other, joined by a
 // comma, a dash or a space, or as tags side by side (checkboxes with their labels).
-const SEPARATORS = ['line', 'comma', 'dash', 'space', 'chips'];
+// 'labels': one under the other, each part after its column's name ("Date routed: 01/07/2026").
+const SEPARATORS = ['line', 'labels', 'comma', 'dash', 'space', 'chips'];
 
 /**
  * Settings as sent by the editor, checked against the dataset's sheets:
@@ -263,4 +415,4 @@ function cleanSettings(input, sheets) {
   return { sheets: out };
 }
 
-module.exports = { FORMATS, ALIGNS, SEPARATORS, headerLabel, guessFormat, nameAndAddress, serialColumn, groupOf, defaultAlign, widthOf, autoSheet, settingsFor, cleanSettings };
+module.exports = { FORMATS, ALIGNS, SEPARATORS, headerLabel, guessFormat, nameAndAddress, serialColumn, groupOf, defaultAlign, widthOf, autoSheet, suggestMerges, suggestionsFor, settingsFor, cleanSettings };

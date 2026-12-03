@@ -163,7 +163,8 @@ async function fetchAnnouncements() {
     if (!res.ok) return [];
     const list = await res.json();
     return (Array.isArray(list) ? list : [])
-      .filter((p) => p.status === "active")
+      // Live, and not past its "show until" date (Post to Bulletin).
+      .filter((p) => p.status === "active" && !(p.expiresAt && new Date(p.expiresAt) < new Date()))
       .map((p) => {
         const text = plain(p.content || p.message || p.description);
         return {

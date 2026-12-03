@@ -107,6 +107,9 @@ const DOMAINS = {
   UCDS: 'ucds',
   ERMS: 'erms',
   ADMIN: 'admin',
+  // The Legal Docket (3 Dec 2026): held through the account's Legal Docket
+  // access (legalAccessOf below), never through the `domains` list itself.
+  LEGAL: 'legal',
 };
 
 const DOMAIN_VALUES = new Set(Object.values(DOMAINS));
@@ -182,10 +185,38 @@ function normalizeDomains(values) {
  * an administrator can still narrow a specific user by setting the array.
  */
 function domainsOf(user) {
-  const explicit = normalizeDomains(user?.domains);
-  if (explicit.length) return explicit;
-  return DEFAULT_DOMAINS[roleOf(user)] || [DOMAINS.UCDS];
+  const explicit = normalizeDomains(user?.domains).filter((d) => d !== DOMAINS.LEGAL);
+  const base = explicit.length ? explicit : DEFAULT_DOMAINS[roleOf(user)] || [DOMAINS.UCDS];
+  // The Legal Docket comes with the account's Legal Docket access, whatever its type.
+  return legalAccessOf(user) === LEGAL_ACCESS.NONE ? base : [...base, DOMAINS.LEGAL];
 }
+
+// --- The Legal Docket ---------------------------------------------------------
+//
+// The Legal Services Unit's docket of cases (3 Dec 2026), a subsystem of its
+// own beside the Universe Central DB. What an account may do there:
+//
+//   none     not shown at all
+//   view     reads the docket, its reports and its tables
+//   edit     also opens cases (taking the next docket number) and encodes them
+//   manage   also its settings, imports, VERA's check, year containers and tables
+//
+// Set per account in User Accounts (`legalAccess`). Unset: the Developer and
+// the legacy Administrator manage it; an ERMS User of the Legal Services Unit
+// encodes in it — the docket is that unit's work; nobody else holds it.
+
+const LEGAL_ACCESS = { NONE: 'none', VIEW: 'view', EDIT: 'edit', MANAGE: 'manage' };
+const LEGAL_LEVELS = [LEGAL_ACCESS.NONE, LEGAL_ACCESS.VIEW, LEGAL_ACCESS.EDIT, LEGAL_ACCESS.MANAGE];
+
+function legalAccessOf(user) {
+  if (canAccessAllYears(user)) return LEGAL_ACCESS.MANAGE;
+  const set = String(user?.legalAccess || '').trim().toLowerCase();
+  if (LEGAL_LEVELS.includes(set)) return set;
+  return roleOf(user) === ROLES.RECORDS && ermsUnitOf(user) === ERMS_UNITS.LEGAL ? LEGAL_ACCESS.EDIT : LEGAL_ACCESS.NONE;
+}
+
+/** Whether `user` holds at least `level` in the Legal Docket. */
+const hasLegalAccess = (user, level) => LEGAL_LEVELS.indexOf(legalAccessOf(user)) >= LEGAL_LEVELS.indexOf(level);
 
 const hasDomain = (user, domain) => domainsOf(user).includes(String(domain).toLowerCase());
 
@@ -325,6 +356,10 @@ module.exports = {
   ERMS_UNITS,
   ERMS_UNIT_VALUES,
   ERMS_UNIT_LABELS,
+  LEGAL_ACCESS,
+  LEGAL_LEVELS,
+  legalAccessOf,
+  hasLegalAccess,
   ermsUnitOf,
   ermsUnitsOf,
   canSeeErmsUnit,

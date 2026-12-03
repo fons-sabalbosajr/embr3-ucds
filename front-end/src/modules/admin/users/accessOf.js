@@ -29,6 +29,19 @@ export function modulesOf(account) {
   return own.length ? own : DEFAULT_MODULES[type] || ["ucds"];
 }
 
+/**
+ * What the account may do in the Legal Docket (server authorization.legalAccessOf):
+ * none | view | edit | manage. Set on the account, or by its type: the Developer
+ * and Administrator manage, an ERMS User of the Legal Services Unit encodes.
+ */
+export const LEGAL_LEVEL_LABEL = { none: "No access", view: "View", edit: "Encode", manage: "Manage" };
+export function legalLevelOf(account) {
+  const type = typeOf(account);
+  if (type === "developer" || type === "admin") return "manage";
+  if (["none", "view", "edit", "manage"].includes(account?.legalAccess)) return account.legalAccess;
+  return type === "records" && (account?.ermsUnit || "records") === "legal" ? "edit" : "none";
+}
+
 const PROVINCE_KEYS = ["aurora", "bataan", "bulacan", "nuevaEcija", "pampanga", "tarlac", "zambales"];
 const CAPABILITY_KEYS = ["canManageData", "canGenerateData", "canViewDataHistory", "canAccessRangePicker", "canRemoveMenuItems", "canViewAdminPanel"];
 

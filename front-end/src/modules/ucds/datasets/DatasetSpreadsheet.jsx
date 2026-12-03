@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Button, Checkbox, Divider, Dropdown, Input, Modal, Popover, Segmented, Select, Space, Spin, Switch, Table, Tooltip, Typography } from "antd";
-import { ClearOutlined, ColumnWidthOutlined, CopyOutlined, DownloadOutlined, EditOutlined, FileExcelOutlined, FileTextOutlined, FilterOutlined, LockOutlined, SearchOutlined, TableOutlined, UndoOutlined, ZoomInOutlined } from "@ant-design/icons";
+import { Button, Checkbox, Divider, Dropdown, Input, Modal, Popover, Segmented, Space, Spin, Switch, Table, Tooltip, Typography } from "antd";
+import { ClearOutlined, ColumnWidthOutlined, CopyOutlined, DownloadOutlined, EditOutlined, FileExcelOutlined, FileTextOutlined, FilterOutlined, LockOutlined, SearchOutlined, TableOutlined, UndoOutlined } from "@ant-design/icons";
 import { message } from "../../../shared/feedback";
 import { copyText } from "../../../shared/copyText";
 import { API_BASE_URL } from "../../../config/api";
 import { FormattedValue, alignOf, asBool, blank, formatText, sheetSettingsOf } from "./datasetFormat";
+import { useSheetZoom, ZoomControl } from "../province/spreadsheet/sheetZoom";
 import "../province/spreadsheet/spreadsheet.css";
 
 const { Text } = Typography;
@@ -61,7 +62,6 @@ export default function DatasetSpreadsheet({ open, onClose, datasetKey, year, da
   const [chosen, setChosen] = useState(null);
   const [freeze, setFreeze] = useState(true);
   const [wrap, setWrap] = useState(false);
-  const [zoom, setZoom] = useState(100);
   const [editMode, setEditMode] = useState(false);
   const [sel, setSel] = useState(null);
   const [editing, setEditing] = useState(null);
@@ -71,6 +71,9 @@ export default function DatasetSpreadsheet({ open, onClose, datasetKey, year, da
   const [exporting, setExporting] = useState(false);
   const [height, setHeight] = useState(() => Math.max(300, window.innerHeight - 300));
   const boxRef = useRef(null);
+  // The zoom: the whole grid scales, not only its text (sheetZoom.jsx).
+  const gridRef = useRef(null);
+  const zoomer = useSheetZoom(gridRef);
   // The table's version when the spreadsheet opened: its own edits raise the
   // version, and reloading the whole sheet after each saved cell would lose
   // the selection and filters. Read again the next time it opens.
@@ -241,6 +244,7 @@ export default function DatasetSpreadsheet({ open, onClose, datasetKey, year, da
   };
 
   const onKeyDown = (e) => {
+    if (e.target.tagName !== "INPUT" && zoomer.onZoomKey(e)) return;
     if (editing || !sel || e.target.tagName === "INPUT") return;
     const move = { ArrowUp: [-1, 0], ArrowDown: [1, 0], ArrowLeft: [0, -1], ArrowRight: [0, 1] }[e.key];
     if (move) {
@@ -294,10 +298,10 @@ export default function DatasetSpreadsheet({ open, onClose, datasetKey, year, da
 
   // --- the grid ----------------------------------------------------------------------
   const columns = [
-    { title: <span className="ss-corner" />, key: "__row", width: 54, fixed: "left", align: "right", className: "ss-rownum", render: (_, __, i) => i + 1 },
+    { title: <span className="ss-corner" />, key: "__row", width: zoomer.scale(54), fixed: "left", align: "right", className: "ss-rownum", render: (_, __, i) => i + 1 },
     ...columnsOn.map((c, ci) => ({
       key: c.key,
-      width: c.width,
+      width: zoomer.scale(c.width),
       align: alignOf(c),
       fixed: freeze && ci === 0 ? "left" : undefined,
       ellipsis: !wrap,
@@ -407,7 +411,7 @@ export default function DatasetSpreadsheet({ open, onClose, datasetKey, year, da
       }
       destroyOnHidden
     >
-      <div className={`ss${editMode ? " is-editing" : ""}`} ref={boxRef} tabIndex={-1} onKeyDown={onKeyDown} style={{ "--ss-zoom": zoom / 100 }}>
+      <div className={`ss${editMode ? " is-editing" : ""}`} ref={boxRef} tabIndex={-1} onKeyDown={onKeyDown} style={zoomer.style}>
         <div className="ss-ribbon">
           <div className="ss-group">
             <Input allowClear prefix={<SearchOutlined />} placeholder="Search the sheet" value={search} onChange={(e) => setSearch(e.target.value)} style={{ width: 220 }} />
@@ -444,7 +448,7 @@ export default function DatasetSpreadsheet({ open, onClose, datasetKey, year, da
                   <Switch size="small" checked={wrap} onChange={setWrap} /> Wrap
                 </span>
               </Tooltip>
-              <Select value={zoom} onChange={setZoom} style={{ width: 90 }} suffixIcon={<ZoomInOutlined />} options={[80, 90, 100, 110, 125].map((z) => ({ value: z, label: `${z}%` }))} />
+              <ZoomControl {...zoomer} />
             </Space>
             <span className="ss-group-label">View</span>
           </div>
@@ -515,7 +519,7 @@ export default function DatasetSpreadsheet({ open, onClose, datasetKey, year, da
           />
         </div>
 
-        <div className="ss-grid">
+        <div className="ss-grid" ref={gridRef}>
           {loading ? (
             <div style={{ height, display: "grid", placeItems: "center" }}>
               <Spin tip="Loading the sheet…">

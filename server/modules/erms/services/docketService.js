@@ -1,6 +1,6 @@
 const { connectToMongo, getDb } = require('../../../config/db');
 const { badRequest, forbidden, notFoundError } = require('../../../shared/middleware/errorHandler');
-const { ERMS_UNITS, canAccessAllYears, isErmsEndUser, ermsUnitOf } = require('../../../services/authorization');
+const { ERMS_UNITS, canAccessAllYears, isErmsEndUser, ermsUnitOf, hasLegalAccess, LEGAL_ACCESS, canSeeErmsUnit } = require('../../../services/authorization');
 const { PROVINCE_KEYS } = require('../../../services/provinces');
 const config = require('./configService');
 
@@ -29,6 +29,8 @@ const COLLECTION = 'erms-dockets';
 const SEQUENCES = 'erms-sequences';
 const DOCUMENTS = 'erms-documents';
 const LOOKUPS = 'erms-lookups';
+// The Legal Docket's cases (modules/legal): their numbers come from the same counter.
+const LEGAL_CASES = 'legal-cases';
 
 /** The province codes the desktop registers used. */
 const PROVINCE_CODES = {
@@ -54,13 +56,21 @@ async function ensureIndexes() {
 function assertCanIssue(user) {
   if (canAccessAllYears(user)) return;
   if (isErmsEndUser(user) && ermsUnitOf(user) === ERMS_UNITS.LEGAL) return;
+  // Whoever encodes in the Legal Docket opens its cases (3 Dec 2026).
+  if (hasLegalAccess(user, LEGAL_ACCESS.EDIT)) return;
   throw forbidden('Only the Legal Services Unit issues docket numbers.', 'UNIT_WRITE_FORBIDDEN');
 }
 
-async function format() {
+/**
+ * The docket format (ERMS Settings: the prefix and the zero padding). The
+ * Legal Docket pads as its own workbook does (EMBR3-2026-AU-01), so it may
+ * name its own padding; the counter is the same either way.
+ */
+async function format(pad) {
   const unit = await config.unit(ERMS_UNITS.LEGAL);
   if (!unit?.docket) throw notFoundError('This unit does not issue docket numbers.', 'NO_DOCKETS');
-  return unit.docket;
+  const own = Number(pad);
+  return Number.isInteger(own) && own >= 1 && own <= 6 ? { ...unit.docket, pad: own } : unit.docket;
 }
 
 function checkScope(province, year) {
@@ -79,12 +89,13 @@ const docketOf = (fmt, province, year, seq) => `${fmt.prefix}-${year}-${PROVINCE
  */
 async function highestKnown(fmt, province, year) {
   const rx = new RegExp(`^${escapeRe(fmt.prefix)}-${year}-${PROVINCE_CODES[province]}-0*(\\d+)\\s*$`, 'i');
-  const [onDocuments, registered, legacy] = await Promise.all([
+  const [onDocuments, registered, legacy, inDocket] = await Promise.all([
     getDb().collection(DOCUMENTS).distinct('fields.docketNo', { unit: ERMS_UNITS.LEGAL, 'fields.docketNo': rx }),
     collection().distinct('docketNo', { docketNo: rx }),
     getDb().collection(LOOKUPS).findOne({ _id: 'legal-dockets' }, { projection: { items: 1 } }),
+    getDb().collection(LEGAL_CASES).distinct('docketNo', { docketNo: rx }),
   ]);
-  const all = [...onDocuments, ...registered, ...((legacy?.items || []).map((i) => i.docketNo))];
+  const all = [...onDocuments, ...registered, ...inDocket, ...((legacy?.items || []).map((i) => i.docketNo))];
   return all.reduce((max, v) => {
     const m = rx.exec(String(v || ''));
     return m ? Math.max(max, Number(m[1])) : max;
@@ -94,11 +105,11 @@ async function highestKnown(fmt, province, year) {
 const counterId = (province, year) => `docket:${province}:${year}`;
 
 /** The number the next case would get, without taking it. */
-async function peek(user, province, year) {
+async function peek(user, province, year, { pad } = {}) {
   assertCanIssue(user);
   const y = checkScope(province, year);
   await connectToMongo();
-  const fmt = await format();
+  const fmt = await format(pad);
   const counter = await getDb().collection(SEQUENCES).findOne({ _id: counterId(province, y) });
   const seq = Math.max(counter?.seq || 0, await highestKnown(fmt, province, y));
   return { docketNo: docketOf(fmt, province, y, seq + 1), province, year: y };
@@ -108,11 +119,11 @@ async function peek(user, province, year) {
  * Claim the next docket number for a province and year and write it to the
  * register. Returns the register entry.
  */
-async function claim(user, { province, year, note } = {}) {
+async function claim(user, { province, year, note, pad } = {}) {
   assertCanIssue(user);
   const y = checkScope(province, year);
   await connectToMongo();
-  const fmt = await format();
+  const fmt = await format(pad);
   const sequences = getDb().collection(SEQUENCES);
   const _id = counterId(province, y);
 
@@ -127,7 +138,9 @@ async function claim(user, { province, year, note } = {}) {
     const seq = (result && typeof result.seq === 'number' ? result : result?.value)?.seq;
     if (typeof seq !== 'number') throw new Error('Could not allocate a docket number.');
     const docketNo = docketOf(fmt, province, y, seq);
-    const inUse = await getDb().collection(DOCUMENTS).findOne({ unit: ERMS_UNITS.LEGAL, 'fields.docketNo': docketNo }, { projection: { _id: 1 } });
+    const inUse =
+      (await getDb().collection(DOCUMENTS).findOne({ unit: ERMS_UNITS.LEGAL, 'fields.docketNo': docketNo }, { projection: { _id: 1 } })) ||
+      (await getDb().collection(LEGAL_CASES).findOne({ docketNo }, { projection: { _id: 1 } }));
     if (inUse) continue;
     const entry = {
       docketNo,
@@ -175,4 +188,31 @@ async function list(user, { province, year, limit = 100 } = {}) {
   return entries.map((e) => ({ ...e, documents: used.get(e.docketNo) || 0 }));
 }
 
-module.exports = { COLLECTION, PROVINCE_CODES, ensureIndexes, peek, claim, list, docketOf };
+/**
+ * The Legal Docket's case for a docket number (3 Dec 2026): what an ERMS
+ * Legal document shows of the case it was filed under — the firm, the status,
+ * the technical conference, the PAB case, the order — and whether this
+ * account may open it in the Legal Docket. Newest year first, should the
+ * number be in more than one. The other way (the docket case → its ERMS
+ * documents) is modules/legal/services/ermsLink.js.
+ */
+const CASE_FIELDS = ['docketNo', 'year', 'province', 'company', 'address', 'municipality', 'status', 'pabCaseNo', 'dateDocketed', 'tcScheduled', 'tcTime', 'tcPresiding', 'tcActual', 'orderIssued', 'payAmount', 'payDate', 'natureOfBusiness', 'driveUrl'];
+async function legalCaseOf(user, docketNo) {
+  if (!canSeeErmsUnit(user, ERMS_UNITS.LEGAL)) throw forbidden('Only the Legal Services Unit sees its dockets.', 'UNIT_FORBIDDEN');
+  const number = String(docketNo || '').trim();
+  if (!number) throw badRequest('Which docket number?', 'DOCKET_REQUIRED');
+  await connectToMongo();
+  const rows = await getDb()
+    .collection(LEGAL_CASES)
+    .find({ docketNo: new RegExp(`^\\s*${escapeRe(number)}\\s*$`, 'i') }, { projection: Object.fromEntries(CASE_FIELDS.map((k) => [k, 1])) })
+    .sort({ year: -1 })
+    .limit(5)
+    .toArray();
+  return {
+    docketNo: number,
+    canOpen: hasLegalAccess(user, LEGAL_ACCESS.VIEW),
+    cases: rows.map(({ _id, ...c }) => ({ id: String(_id), ...c })),
+  };
+}
+
+module.exports = { COLLECTION, PROVINCE_CODES, ensureIndexes, peek, claim, list, docketOf, legalCaseOf };

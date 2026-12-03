@@ -140,6 +140,8 @@ const io = setupSocket(server, originCheck);
 require("./services/presence").attach(io);
 // A year table changed (rows, settings, import): open screens read it again (services/datasetLive.js).
 require("./services/datasetLive").attach(io);
+// The Legal Docket changed: its open screens read it again (modules/legal/services/legalLive.js).
+require("./modules/legal/services/legalLive").attach(io);
 // Notices to the person they concern, on their screens and devices (services/notifier.js).
 require("./services/notifier").attach(io, app.locals.sessionStore);
 connectToMongo().then(() => require("./services/notifier").ensureIndexes()).catch((err) => console.warn("[notifier] indexes:", err.message));

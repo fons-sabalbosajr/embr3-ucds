@@ -29,6 +29,7 @@ const DOMAIN_LABELS = {
   ucds: "Planning",
   erms: "Records",
   admin: "Administration",
+  legal: "Legal Docket",
 };
 
 const DomainGuard = ({ domain, user, children }) => {
