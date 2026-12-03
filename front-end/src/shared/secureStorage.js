@@ -1,4 +1,10 @@
-import CryptoJS from "crypto-js";
+// Only the parts used (3 Dec 2026): the whole library was in every page's
+// bundle. Same algorithms, so what browsers already stored still reads.
+import CryptoCore from "crypto-js/core";
+import "crypto-js/enc-utf8";
+import "crypto-js/enc-base64url";
+import AES from "crypto-js/aes";
+import HmacSHA256 from "crypto-js/hmac-sha256";
 
 // ---------------------------------------------------------------------------
 // Browser storage, with neither the key names nor the values readable.
@@ -21,12 +27,12 @@ const PREFIX = "eu.";
 const SECRET = import.meta.env.VITE_CRYPTOJS_ENCRYPTION_KEY || "e-universe-browser-store";
 
 const storageKey = (name) =>
-  PREFIX + CryptoJS.HmacSHA256(String(name), SECRET).toString(CryptoJS.enc.Base64url).slice(0, 22);
+  PREFIX + HmacSHA256(String(name), SECRET).toString(CryptoCore.enc.Base64url).slice(0, 22);
 
-const encrypt = (value) => CryptoJS.AES.encrypt(JSON.stringify(value), SECRET).toString();
+const encrypt = (value) => AES.encrypt(JSON.stringify(value), SECRET).toString();
 
 const decrypt = (raw) => {
-  const text = CryptoJS.AES.decrypt(raw, SECRET).toString(CryptoJS.enc.Utf8);
+  const text = AES.decrypt(raw, SECRET).toString(CryptoCore.enc.Utf8);
   return text ? JSON.parse(text) : null;
 };
 

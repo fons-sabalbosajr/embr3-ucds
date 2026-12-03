@@ -28,6 +28,12 @@ export default defineConfig(({ command, isPreview }) => ({
   base: process.env.VITE_BASE || (command === 'build' || isPreview ? '/e-universe/' : '/'),
   plugins: [react()],
   build: {
+    // Vite's default warning is 500 kB unminified-and-unzipped, for any chunk.
+    // Two are bigger on purpose: the charts (@ant-design/plots, loaded only on
+    // a screen with a chart) and the entry (Ant Design for the sign-in page).
+    // The real gate is scripts/check-bundle-size.js — gzipped budgets for what
+    // every page and every signed-in screen downloads — run by CI (npm run size).
+    chunkSizeWarningLimit: 1400,
     rollupOptions: {
       output: {
         // The PDF viewer's worker comes from pdfjs-dist as a .mjs file. The
@@ -39,6 +45,14 @@ export default defineConfig(({ command, isPreview }) => ({
         assetFileNames: (asset) => {
           const name = asset.names?.[0] || asset.name || '';
           return /\.mjs$/i.test(name) ? 'assets/[name]-[hash].js' : 'assets/[name]-[hash][extname]';
+        },
+        // React, ReactDOM and React Router change only when they are upgraded,
+        // not with each release: in a chunk of their own they stay in the
+        // browser's cache from one release to the next, instead of being
+        // fetched again inside the entry chunk every time (3 Dec 2026).
+        manualChunks(id) {
+          if (/[\\/]node_modules[\\/](react|react-dom|scheduler|react-router|react-router-dom|@remix-run[\\/]router|cookie|set-cookie-parser)[\\/]/.test(id)) return 'vendor-react';
+          return undefined;
         },
       },
     },

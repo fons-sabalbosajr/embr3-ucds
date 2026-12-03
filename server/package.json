@@ -68,7 +68,8 @@
   },
   "overrides": {
     "qs": "^6.16.0",
-    "tedious": "20.3.9"
+    "tedious": "20.3.9",
+    "ws": "^8.23.1"
   },
   "allowScripts": {
     "bcrypt": false

@@ -22,7 +22,10 @@ const UploadDocumentModal = ({ visible, onClose, onExtractedData }) => {
       try {
         // Fetched when a PDF is read: imported above, the reader came with every
         // province screen (over a megabyte) whether or not anything was uploaded.
-        const [pdfjsLib] = await Promise.all([import("pdfjs-dist"), import("pdfjs-dist/build/pdf.worker")]);
+        // The worker is the PDF viewer's own file (3 Dec 2026): importing it as a
+        // module bundled a second 1.3 MB copy and ran it on the page's thread.
+        const [pdfjsLib, { default: workerUrl }] = await Promise.all([import("pdfjs-dist"), import("pdfjs-dist/build/pdf.worker.min.mjs?url")]);
+        pdfjsLib.GlobalWorkerOptions.workerSrc = workerUrl;
         const pdf = await pdfjsLib.getDocument({ data: typedArray }).promise;
         let textContent = "";
 

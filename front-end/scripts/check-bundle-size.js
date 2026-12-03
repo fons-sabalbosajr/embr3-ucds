@@ -22,6 +22,9 @@ const assets = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', 
 // Compressed kilobytes, about 15% over what each measured on 4 Nov 2026.
 const BUDGETS = [
   { chunk: 'index', kb: 450, why: 'every page, sign-in included' },
+  // React, ReactDOM and React Router, split from the entry so they stay cached
+  // between releases (vite.config.js manualChunks); also on every page.
+  { chunk: 'vendor-react', kb: 100, why: 'every page, cached between releases' },
   { chunk: 'Universe', kb: 140, why: 'every signed-in screen' },
   { chunk: 'Province', kb: 40, why: 'the Monitoring Plan' },
 ];
