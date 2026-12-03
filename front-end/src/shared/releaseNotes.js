@@ -12,6 +12,18 @@
 
 export const RELEASE_NOTES = [
   {
+    version: "v1.2.1",
+    date: "2026-12-03",
+    icon: "rocket",
+    title: "Faster first load, security updates",
+    subtitle: "E-Universe loads less on every page, and the libraries it is built on are updated with their security fixes.",
+    details: [
+      "Every page downloads about a quarter less before sign-in, and the parts that rarely change stay in the browser between updates.",
+      "Reading a PDF on the upload form no longer loads a second copy of the PDF reader.",
+      "Security updates for the real-time connection and the libraries behind the screens: no known vulnerabilities remain.",
+    ],
+  },
+  {
     version: "v1.2.0",
     date: "2026-12-03",
     icon: "legal",
