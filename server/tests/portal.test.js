@@ -704,7 +704,7 @@ describe('holding the public link until it opens', () => {
     }
   });
 
-  it('shows the public page "coming soon" and refuses its actions, but not to the Developer', async () => {
+  it('shows the public page "coming soon" and refuses its actions, but not to the Records Unit or the Developer', async () => {
     await emptyTheRoom();
     await setLaunch({ launchHeld: true, launchDate: '2099-01-01' });
     try {
@@ -716,9 +716,16 @@ describe('holding the public link until it opens', () => {
       expect(search.body.code).toBe('PORTAL_NOT_OPEN');
       expect((await ask(browser(), { requesterName: '__Test Portal Held' })).body.code).toBe('PORTAL_NOT_OPEN');
       expect((await browser().get('/api/portal/document')).body.code).toBe('PORTAL_NOT_OPEN');
-      // The Developer, signed in, previews the real portal.
-      expect((await staff[DEV].get('/api/portal/launch')).body.preview).toBe(true);
-      expect((await staff[DEV].get('/api/portal/search').query({ q: 'Portal' })).status).toBe(200);
+      // The Records Unit and the Developer, signed in, preview the real portal…
+      for (const who of [RECORDS, DEV]) {
+        expect((await staff[who].get('/api/portal/launch')).body.preview, who).toBe(true);
+        expect((await staff[who].get('/api/portal/search').query({ q: 'Portal' })).status, who).toBe(200);
+      }
+      // …other units and other accounts do not.
+      for (const who of [LEGAL, LAB, PLANNER]) {
+        expect((await staff[who].get('/api/portal/launch')).body.preview, who).toBe(false);
+        expect((await staff[who].get('/api/portal/search').query({ q: 'Portal' })).status, who).toBe(423);
+      }
     } finally {
       await setLaunch({ launchHeld: false, launchDate: '2027-01-01' });
     }

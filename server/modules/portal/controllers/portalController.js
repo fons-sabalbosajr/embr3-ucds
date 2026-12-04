@@ -5,7 +5,8 @@ const chat = require('../services/portalChat');
 const { prepare, countPages, PortalDocumentError } = require('../services/portalDocument');
 const audit = require('../../../shared/services/audit');
 const { principalOf } = require('../../../middleware/auth');
-const { DOMAINS, isDeveloper } = require('../../../services/authorization');
+const { DOMAINS } = require('../../../services/authorization');
+const { isRecordsUnit } = require('../../erms/services/accessRequestService');
 const { sessionCookieOptions } = require('../../../config/security');
 const nas = require('../../../services/nasStorage');
 const { recordFileEvent } = require('../../../services/nasAudit');
@@ -59,19 +60,26 @@ const terms = (req, res) => {
 
 /**
  * Whether the public link is held (services/portalSettings launchState): the
- * page shows "coming soon" when it is. `preview`: the Developer, signed in,
- * sees the real portal anyway.
+ * page shows "coming soon" when it is. `preview`: the Records Unit and the
+ * Developer, signed in, see the real portal anyway (canPreview).
  */
 const launch = wrap(async (req, res) => {
   const state = await portalSettings.launchState();
   res.set('Cache-Control', 'no-store');
-  res.json({ held: state.held, opensOn: state.opensOn, opensAt: state.opensAt, preview: state.held && isDeveloper(principalOf(req)) });
+  res.json({ held: state.held, opensOn: state.opensOn, opensAt: state.opensAt, preview: state.held && canPreview(principalOf(req)) });
 });
 
-/** While the link is held, the public page does nothing — but for the Developer's preview. */
+/**
+ * Who uses the portal while its public link is held: the Records Unit — its
+ * staff and the ERMS administrators — and the Developer (isRecordsUnit), to
+ * try it before it opens. Nobody else signed in, and no visitor.
+ */
+const canPreview = (user) => Boolean(user) && isRecordsUnit(user);
+
+/** While the link is held, the public page does nothing — but for the Records Unit's and the Developer's preview. */
 const notHeld = wrap(async (req, res, next) => {
   const state = await portalSettings.launchState();
-  if (state.held && !isDeveloper(principalOf(req))) {
+  if (state.held && !canPreview(principalOf(req))) {
     return res.status(423).json({ code: 'PORTAL_NOT_OPEN', message: 'The Document Portal is not open to the public yet.', opensOn: state.opensOn });
   }
   return next();

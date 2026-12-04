@@ -19,7 +19,8 @@ const { isDeveloper } = require('../../../services/authorization');
 //   launchHeld         the public link is held: whoever visits it sees a
 //                      "coming soon" page, and the public routes refuse to
 //                      search, take requests or open documents. The
-//                      Developer, signed in, still sees the real portal.
+//                      Records Unit and the Developer, signed in, still see
+//                      the real portal, to try it (portalController canPreview).
 //   launchDate         YYYY-MM-DD: the hold lifts by itself at midnight
 //                      (Philippine time) that day. null: held until the
 //                      switch is turned off.

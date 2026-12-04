@@ -166,7 +166,7 @@ function PortalLaunchCard() {
             />
           </Space>
           <Text type="secondary" style={{ fontSize: 12 }}>
-            Philippine time, from midnight. Signed in as the Developer, you still see the real portal.
+            Philippine time, from midnight. While held, the Records Unit and the Developer, signed in, still see the real portal to try it.
             {data.updatedAt ? ` Last changed ${dayjs(data.updatedAt).format("D MMM YYYY, h:mm A")}${data.updatedBy ? ` by ${data.updatedBy}` : ""}.` : ""}
           </Text>
         </Space>

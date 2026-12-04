@@ -1226,7 +1226,7 @@ function PortalRoom({ launch }) {
   );
 }
 
-/** The Developer, signed in, sees the real portal while the public sees "coming soon". */
+/** The Records Unit and the Developer, signed in, see the real portal while the public sees "coming soon". */
 function PreviewBanner({ launch }) {
   return (
     <Alert
@@ -1237,8 +1237,8 @@ function PreviewBanner({ launch }) {
       message="Preview: the public sees a Coming soon page"
       description={
         <>
-          The public link is held{launch.opensOn ? <> until <b>{new Date(`${launch.opensOn}T00:00:00+08:00`).toLocaleDateString("en-PH", { day: "numeric", month: "long", year: "numeric", timeZone: "Asia/Manila" })}</b></> : null}. Only your
-          Developer account can use the portal until then. Change it on Admin › System Settings › Maintenance.
+          The public link is held{launch.opensOn ? <> until <b>{new Date(`${launch.opensOn}T00:00:00+08:00`).toLocaleDateString("en-PH", { day: "numeric", month: "long", year: "numeric", timeZone: "Asia/Manila" })}</b></> : null}. Until then only
+          the Records Unit and the Developer can use the portal, to try it before it opens. The Developer sets the opening day on Admin › System Settings.
         </>
       }
     />

@@ -60,7 +60,7 @@ function requirePortalHeader(req, res, next) {
 
 // Whether the public link is held ("coming soon"), and when it opens. While it
 // is held, search, asking, the conversation and the document are refused
-// (ctrl.notHeld) — except to the Developer, signed in, previewing.
+// (ctrl.notHeld) — except to the Records Unit and the Developer, signed in, previewing.
 router.get('/api/portal/launch', roomLimit, ctrl.launch);
 router.get('/api/portal/room', roomLimit, ctrl.room);
 // Who may ask and the terms they accept (services/portalTerms): read by the page, recorded with each request.
