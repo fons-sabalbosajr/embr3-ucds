@@ -35,13 +35,14 @@ import { message, modal, notification } from "../../shared/feedback";
 import DocTitle from "./DocTitle";
 import { docLabel, eccRefOf, refLabelOf } from "./docLabel";
 import { DOC_CATEGORIES, UnitName, categoryOf, inkOf, unitName } from "./docTypes";
-import { describeError, documentUrl, durationLabel, fetchMyChat, fetchRoom, fetchTerms, leaveRoom, postMyChat, searchDocuments, sendRequest } from "./portalService";
+import { describeError, documentUrl, durationLabel, fetchLaunch, fetchMyChat, fetchRoom, fetchTerms, leaveRoom, postMyChat, searchDocuments, sendRequest } from "./portalService";
 import ChatThread from "./ChatThread";
 import PortalTour from "./PortalTour";
 import { shouldShowTour } from "./tourState";
 import { countdown, roughly, useNow, when } from "./time";
 import statusTag from "./statusTag";
 import SecureViewer from "./SecureViewer";
+import ComingSoon from "./ComingSoon";
 import "./portal.css";
 
 const { Title, Text, Paragraph } = Typography;
@@ -172,9 +173,11 @@ function TopBar({ themeRef, onTour }) {
           </div>
         </div>
         <Space size={8}>
-          <Button icon={<CompassOutlined />} onClick={onTour}>
-            Take the tour
-          </Button>
+          {onTour && (
+            <Button icon={<CompassOutlined />} onClick={onTour}>
+              Take the tour
+            </Button>
+          )}
           <Tooltip title={dark ? "Switch to light mode" : "Switch to dark mode"}>
             <span ref={themeRef}>
               <Button
@@ -1145,7 +1148,7 @@ function ClosedBanner({ state }) {
 
 // ── The page ────────────────────────────────────────────────────────────────
 
-export default function DocumentPortal() {
+function PortalRoom({ launch }) {
   const { token } = antdTheme.useToken();
   const now = useNow();
   const [params] = useSearchParams();
@@ -1185,6 +1188,7 @@ export default function DocumentPortal() {
         <Header room={room} now={now} />
         {error && <Alert type="error" showIcon message={describeError(error, "The Document Portal could not be loaded. Check your connection and try again.")} style={{ marginBottom: 16 }} />}
         <ClosedBanner state={room?.roomState} />
+        {launch?.preview && <PreviewBanner launch={launch} />}
         <Row gutter={[20, 20]}>
           <Col xs={24} xl={15}>
             <Space direction="vertical" size={20} style={{ width: "100%" }}>
@@ -1220,4 +1224,51 @@ export default function DocumentPortal() {
       <VeraChat variant="public" holdIntro={tourOpen} />
     </div>
   );
+}
+
+/** The Developer, signed in, sees the real portal while the public sees "coming soon". */
+function PreviewBanner({ launch }) {
+  return (
+    <Alert
+      type="info"
+      showIcon
+      icon={<EyeOutlined />}
+      style={{ marginBottom: 16 }}
+      message="Preview: the public sees a Coming soon page"
+      description={
+        <>
+          The public link is held{launch.opensOn ? <> until <b>{new Date(`${launch.opensOn}T00:00:00+08:00`).toLocaleDateString("en-PH", { day: "numeric", month: "long", year: "numeric", timeZone: "Asia/Manila" })}</b></> : null}. Only your
+          Developer account can use the portal until then. Change it on Admin › System Settings › Maintenance.
+        </>
+      }
+    />
+  );
+}
+
+/**
+ * The public link may be held until the portal opens (Admin › System
+ * Settings; server/modules/portal/services/portalSettings launchState):
+ * visitors then see ComingSoon. Asked again every minute, so the page opens
+ * by itself on the day. If the question fails, the portal is shown — the
+ * server still refuses everything while the link is held.
+ */
+export default function DocumentPortal() {
+  const { token } = antdTheme.useToken();
+  const { data: launch, isLoading } = useQuery({ queryKey: ["portal", "launch"], queryFn: fetchLaunch, refetchInterval: 60000, retry: 1 });
+  if (isLoading) {
+    return (
+      <div className="portal-page" style={{ background: token.colorBgLayout, alignItems: "center", justifyContent: "center" }}>
+        <Spin size="large" />
+      </div>
+    );
+  }
+  if (launch?.held && !launch.preview) {
+    return (
+      <div className="portal-page" style={{ background: token.colorBgLayout, color: token.colorText }}>
+        <TopBar />
+        <ComingSoon launch={launch} />
+      </div>
+    );
+  }
+  return <PortalRoom launch={launch} />;
 }

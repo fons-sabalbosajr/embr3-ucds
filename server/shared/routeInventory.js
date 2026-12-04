@@ -113,6 +113,8 @@ const PUBLIC_ROUTES = new Set([
   // reaches its own request only with the httpOnly ticket it was given;
   // changes need the X-Portal-Request header; search returns no file
   // locations; the document is the approved pages only (modules/portal).
+  // Whether the public link is held ("coming soon") and when it opens: { held, opensOn, opensAt, preview }.
+  'GET /api/portal/launch',
   'GET /api/portal/room',
   'GET /api/portal/terms',
   'GET /api/portal/search',

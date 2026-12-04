@@ -667,3 +667,120 @@ body[data-theme="dark"] .portal-group-head {
   background: var(--ant-color-primary-bg, rgba(22, 119, 255, 0.08));
   color: var(--ant-color-primary, #1677ff);
 }
+
+/* ── Coming soon: the public link held until it opens (ComingSoon) ─────────── */
+.portal-soon {
+  flex: 1;
+  width: 100%;
+  max-width: 760px;
+  margin: 0 auto;
+  padding: 48px 24px 32px;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 18px;
+}
+.portal-soon-card {
+  width: 100%;
+  box-sizing: border-box;
+  border-radius: 20px;
+  padding: 40px 40px 32px;
+  text-align: center;
+  box-shadow: 0 12px 40px rgba(15, 23, 42, 0.06);
+  animation: portal-soon-in 0.5s ease-out both;
+}
+.portal-soon-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 12px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+.portal-soon-title.ant-typography {
+  margin: 16px 0 8px;
+  font-size: clamp(28px, 4.4vw, 40px);
+  line-height: 1.15;
+}
+.portal-soon-lead.ant-typography {
+  max-width: 540px;
+  margin: 0 auto 24px;
+  font-size: 15px;
+}
+.portal-soon-count {
+  display: inline-flex;
+  align-items: center;
+  gap: 14px;
+  padding: 12px 22px;
+  border-radius: 14px;
+  text-align: left;
+  margin-bottom: 28px;
+}
+.portal-soon-days {
+  font-size: 44px;
+  font-weight: 700;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+}
+.portal-soon-features {
+  list-style: none;
+  margin: 0 0 28px;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+  text-align: left;
+}
+.portal-soon-features li {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 16px;
+  border: 1px solid;
+  border-radius: 14px;
+}
+.portal-soon-icon {
+  width: 36px;
+  height: 36px;
+  border-radius: 10px;
+  display: grid;
+  place-items: center;
+  font-size: 18px;
+}
+.portal-soon-actions {
+  justify-content: center;
+}
+.portal-soon-foot {
+  font-size: 12px;
+  text-align: center;
+}
+@keyframes portal-soon-in {
+  from {
+    opacity: 0;
+    transform: translateY(12px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@media (max-width: 640px) {
+  .portal-soon {
+    padding: 24px 14px;
+  }
+  .portal-soon-card {
+    padding: 28px 18px 24px;
+  }
+  .portal-soon-features {
+    grid-template-columns: 1fr;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .portal-soon-card {
+    animation: none;
+  }
+}

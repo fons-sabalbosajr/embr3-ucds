@@ -1,13 +1,15 @@
 /* eslint-disable react/prop-types -- the application does not use PropTypes */
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
-import { Alert, Avatar, Button, Card, Col, Descriptions, Popconfirm, Progress, Row, Skeleton, Space, Statistic, Tag, Tooltip, Typography } from "antd";
+import { Alert, Avatar, Button, Card, Col, DatePicker, Descriptions, Popconfirm, Progress, Row, Skeleton, Space, Statistic, Switch, Tag, Tooltip, Typography } from "antd";
 import {
   ApiOutlined,
   ClearOutlined,
   CloudServerOutlined,
   CodeOutlined,
   DatabaseOutlined,
+  ExportOutlined,
+  FileSearchOutlined,
   FolderOpenOutlined,
   HddOutlined,
   ReloadOutlined,
@@ -15,13 +17,14 @@ import {
   TeamOutlined,
   ToolOutlined,
 } from "@ant-design/icons";
-import { useMutation, useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import dayjs from "dayjs";
 import embLogo from "../../../assets/emblogo.svg";
 import { API_BASE_URL } from "../../../config/api";
 import { APP_VERSION, RELEASE } from "../../../shared/appVersion";
 import { fetchCurrentUser } from "../../../api/universeService";
-import { clearServerCaches, getDevOverview } from "../../../api/developerService";
+import { clearServerCaches, getDevOverview, getPortalLaunch, savePortalLaunch } from "../../../api/developerService";
+import { ROUTES } from "../../../config/routes";
 import { message } from "../../../shared/feedback";
 import usePurgeNonHuman from "../audit/usePurgeNonHuman";
 import ErmsUnitsCard from "./ErmsUnitsCard";
@@ -40,7 +43,8 @@ const { Text, Title, Paragraph } = Typography;
 //   Maintenance   every maintenance switch the system has: the ERMS units'
 //                 availability, the records share, the audit trail's
 //                 clean-up, the server's caches, this browser's copy of the
-//                 app, and the Progress Tracker's way in
+//                 app, the Document Portal's public link (held as "coming
+//                 soon" until it opens), and the Progress Tracker's way in
 //
 // An administrator who is not the Developer sees the application, its version
 // and the records share; the rest (and the API behind it) is the Developer's.
@@ -89,6 +93,85 @@ function MaintenanceCard({ icon, title, tone = "default", children, actions }) {
       <div className="so-maint__body">{children}</div>
       {actions && <div className="so-maint__actions">{actions}</div>}
     </Card>
+  );
+}
+
+/**
+ * The Document Portal's public link: held — visitors see "coming soon" and the
+ * public routes refuse — until the opening day, when it lifts by itself; or
+ * open. The Developer still sees the real portal while it is held.
+ */
+function PortalLaunchCard() {
+  const queryClient = useQueryClient();
+  const { data, isLoading, error } = useQuery({ queryKey: ["dev", "portal-launch"], queryFn: getPortalLaunch });
+  const save = useMutation({
+    mutationFn: savePortalLaunch,
+    onSuccess: (saved) => {
+      queryClient.setQueryData(["dev", "portal-launch"], saved);
+      queryClient.invalidateQueries({ queryKey: ["portal"] });
+      message.success(saved.held ? "The public link is held: visitors see Coming soon." : "The Document Portal is open to the public.");
+    },
+    onError: (e) => message.error(e?.response?.data?.message || "The launch setting could not be saved."),
+  });
+  const held = data?.held === true;
+  const opens = data?.launchDate ? dayjs(data.launchDate) : null;
+  return (
+    <MaintenanceCard
+      icon={<FileSearchOutlined />}
+      title="Document Portal launch"
+      tone={isLoading || error ? "default" : held ? "warn" : "ok"}
+      actions={
+        <a href={ROUTES.documentPortal} target="_blank" rel="noopener noreferrer">
+          <Button size="small" icon={<ExportOutlined />}>Open the portal</Button>
+        </a>
+      }
+    >
+      {isLoading ? (
+        <Skeleton active paragraph={{ rows: 2 }} title={false} />
+      ) : error ? (
+        <Text type="danger">{error?.response?.data?.message || "The launch setting could not be read."}</Text>
+      ) : (
+        <Space direction="vertical" size={10} style={{ width: "100%" }}>
+          <div>
+            {held ? <Tag color="warning">Held: Coming soon</Tag> : <Tag color="success">Open to the public</Tag>}
+            <Text type="secondary" style={{ fontSize: 12 }}>
+              {held
+                ? opens
+                  ? `Visitors see a Coming soon page until ${opens.format("D MMMM YYYY")}, then it opens by itself.`
+                  : "Visitors see a Coming soon page until the hold is turned off."
+                : data.launchHeld && opens
+                  ? `The opening day (${opens.format("D MMMM YYYY")}) has come.`
+                  : "Anyone with the link can ask for documents."}
+            </Text>
+          </div>
+          <Space align="center" size={8}>
+            <Switch
+              checked={data.launchHeld === true}
+              loading={save.isPending && "launchHeld" in (save.variables || {})}
+              onChange={(on) => save.mutate({ launchHeld: on })}
+              aria-label="Hold the public link"
+            />
+            <Text>Hold the public link</Text>
+          </Space>
+          <Space align="center" size={8} wrap>
+            <Text>Opens on</Text>
+            <DatePicker
+              size="small"
+              value={opens}
+              format="D MMM YYYY"
+              placeholder="No date: held until turned off"
+              style={{ minWidth: 200 }}
+              disabled={!data.launchHeld || save.isPending}
+              onChange={(d) => save.mutate({ launchDate: d ? d.format("YYYY-MM-DD") : null })}
+            />
+          </Space>
+          <Text type="secondary" style={{ fontSize: 12 }}>
+            Philippine time, from midnight. Signed in as the Developer, you still see the real portal.
+            {data.updatedAt ? ` Last changed ${dayjs(data.updatedAt).format("D MMM YYYY, h:mm A")}${data.updatedBy ? ` by ${data.updatedBy}` : ""}.` : ""}
+          </Text>
+        </Space>
+      )}
+    </MaintenanceCard>
   );
 }
 
@@ -291,6 +374,9 @@ export default function DatabaseSettings() {
               >
                 <Text>Entries made by no current account — test runs, probes, scripts and system processes. They are counted first; nothing goes until you confirm.</Text>
               </MaintenanceCard>
+            </Col>
+            <Col xs={24} md={12} xl={8}>
+              <PortalLaunchCard />
             </Col>
             <Col xs={24} md={12} xl={8}>
               <MaintenanceCard

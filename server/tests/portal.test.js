@@ -146,9 +146,10 @@ beforeAll(async () => {
   await cleanUp();
   await portal.ensureIndexes();
   await portalChat.ensureIndexes();
-  // The room is open whatever day the tests run; the weekend rule is tested on its own.
+  // The room is open whatever day the tests run, and the public link not held;
+  // the weekend rule and the hold are tested on their own.
   savedRoomSettings = await getDb().collection('app-config').findOne({ _id: 'portal-settings' });
-  await getDb().collection('app-config').updateOne({ _id: 'portal-settings' }, { $set: { closedOnWeekends: false, watermark: false } }, { upsert: true });
+  await getDb().collection('app-config').updateOne({ _id: 'portal-settings' }, { $set: { closedOnWeekends: false, watermark: false, launchHeld: false } }, { upsert: true });
   portalSettings.forget();
   const password = await bcrypt.hash(PASSWORD, 4);
   await collections.users.insertMany([
@@ -679,6 +680,65 @@ describe('weekends', () => {
       spy.mockRestore();
       await getDb().collection('app-config').updateOne({ _id: 'portal-settings' }, { $set: { closedOnWeekends: false } });
       portalSettings.forget();
+    }
+  });
+});
+
+describe('holding the public link until it opens', () => {
+  const setLaunch = async (set) => {
+    await getDb().collection('app-config').updateOne({ _id: 'portal-settings' }, { $set: set });
+    portalSettings.forget();
+  };
+
+  it('lifts by itself at midnight, Philippine time, on the opening day', async () => {
+    await setLaunch({ launchHeld: true, launchDate: '2027-01-01' });
+    try {
+      // 31 December 2026, 11:59 PM in Manila; then 1 January 2027, 00:00.
+      expect((await portalSettings.launchState(new Date('2026-12-31T15:59:00Z'))).held).toBe(true);
+      expect((await portalSettings.launchState(new Date('2026-12-31T16:00:00Z'))).held).toBe(false);
+      // No day set: held until the switch is turned off.
+      await setLaunch({ launchDate: null });
+      expect((await portalSettings.launchState(new Date('2030-01-01T00:00:00Z'))).held).toBe(true);
+    } finally {
+      await setLaunch({ launchHeld: false, launchDate: '2027-01-01' });
+    }
+  });
+
+  it('shows the public page "coming soon" and refuses its actions, but not to the Developer', async () => {
+    await emptyTheRoom();
+    await setLaunch({ launchHeld: true, launchDate: '2099-01-01' });
+    try {
+      const seen = await browser().get('/api/portal/launch');
+      expect(seen.status).toBe(200);
+      expect(seen.body).toMatchObject({ held: true, opensOn: '2099-01-01', preview: false });
+      const search = await browser().get('/api/portal/search').query({ q: 'Portal' });
+      expect(search.status).toBe(423);
+      expect(search.body.code).toBe('PORTAL_NOT_OPEN');
+      expect((await ask(browser(), { requesterName: '__Test Portal Held' })).body.code).toBe('PORTAL_NOT_OPEN');
+      expect((await browser().get('/api/portal/document')).body.code).toBe('PORTAL_NOT_OPEN');
+      // The Developer, signed in, previews the real portal.
+      expect((await staff[DEV].get('/api/portal/launch')).body.preview).toBe(true);
+      expect((await staff[DEV].get('/api/portal/search').query({ q: 'Portal' })).status).toBe(200);
+    } finally {
+      await setLaunch({ launchHeld: false, launchDate: '2027-01-01' });
+    }
+  });
+
+  it('is the Developer’s to set, from the admin side, and audited', async () => {
+    expect((await staff[RECORDS].get('/api/dev/portal/launch')).status).toBe(403);
+    expect((await staff[RECORDS].put('/api/dev/portal/launch').send({ launchHeld: true })).status).toBe(403);
+    expect((await staff[DEV].put('/api/dev/portal/launch').send({ launchDate: 'January' })).status).toBe(400);
+    try {
+      const saved = await staff[DEV].put('/api/dev/portal/launch').send({ launchHeld: true, launchDate: '2099-02-01' });
+      expect(saved.status).toBe(200);
+      expect(saved.body).toMatchObject({ launchHeld: true, launchDate: '2099-02-01', held: true, updatedBy: DEV });
+      expect((await staff[DEV].get('/api/dev/portal/launch')).body).toMatchObject({ launchHeld: true, launchDate: '2099-02-01' });
+      // The room settings are untouched.
+      expect((await portalSettings.read()).closedOnWeekends).toBe(false);
+      const logged = await getDb().collection('app-logs').findOne({ actionType: 'portal-launch' }, { sort: { _id: -1 } });
+      expect(logged?.changes).toMatchObject({ launchHeld: true, launchDate: '2099-02-01' });
+    } finally {
+      await setLaunch({ launchHeld: false, launchDate: '2027-01-01' });
     }
   });
 });

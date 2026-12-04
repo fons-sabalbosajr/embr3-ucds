@@ -37,6 +37,16 @@ export const getDevOverview = async () => {
   return res.data;
 };
 
+/** The Document Portal's public link: held ("coming soon") or open, and the day it opens. */
+export const getPortalLaunch = async () => {
+  const res = await ax.get(`${API_BASE}/dev/portal/launch`);
+  return res.data;
+};
+export const savePortalLaunch = async (body) => {
+  const res = await ax.put(`${API_BASE}/dev/portal/launch`, body);
+  return res.data;
+};
+
 /** Forget the server's short-lived caches; each is read again on demand. */
 export const clearServerCaches = async () => {
   const res = await ax.post(`${API_BASE}/dev/caches/clear`);

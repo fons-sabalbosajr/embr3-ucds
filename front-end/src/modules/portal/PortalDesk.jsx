@@ -1,10 +1,10 @@
 import { useEffect } from "react";
 import { Alert, Button, Space, Typography } from "antd";
-import { ExportOutlined, SafetyCertificateOutlined } from "@ant-design/icons";
+import { ClockCircleOutlined, ExportOutlined, SafetyCertificateOutlined } from "@ant-design/icons";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { getSocket, initializeSocket } from "../../api/socketService";
 import { ROUTES } from "../../config/routes";
-import { describeError, fetchDesk } from "./portalService";
+import { describeError, fetchDesk, fetchLaunch } from "./portalService";
 import RecordsDesk from "./RecordsDesk";
 import "./portal.css";
 
@@ -25,6 +25,9 @@ export default function PortalDesk() {
   const queryClient = useQueryClient();
   // Shares the desk's query: a refusal here means this account does not decide.
   const { error } = useQuery({ queryKey: ["portal", "desk"], queryFn: fetchDesk, retry: false });
+  // Held until the portal opens to the public (Admin › System Settings): visitors see "coming soon".
+  const { data: launch } = useQuery({ queryKey: ["portal", "launch"], queryFn: fetchLaunch, staleTime: 60000 });
+  const opensOn = launch?.opensOn ? new Date(`${launch.opensOn}T00:00:00+08:00`).toLocaleDateString("en-PH", { day: "numeric", month: "long", year: "numeric", timeZone: "Asia/Manila" }) : null;
 
   useEffect(() => {
     const socket = getSocket() || initializeSocket();
@@ -55,6 +58,15 @@ export default function PortalDesk() {
           <Button icon={<ExportOutlined />}>Open the public portal</Button>
         </a>
       </div>
+      {launch?.held && (
+        <Alert
+          type="warning"
+          showIcon
+          icon={<ClockCircleOutlined />}
+          message={opensOn ? `The public Document Portal opens on ${opensOn}` : "The public Document Portal is not open yet"}
+          description="Until then, visitors to the public link see a Coming soon page and no requests can be sent. The Developer sets the opening day on Admin › System Settings."
+        />
+      )}
       {refused ? (
         <Alert type="info" showIcon message="Document Portal requests are decided by the unit that keeps the document." description="Your account can see the public portal, but not decide on requests." />
       ) : error ? (

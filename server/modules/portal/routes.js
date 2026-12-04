@@ -1,7 +1,7 @@
 const express = require('express');
 const rateLimit = require('express-rate-limit');
 const { ipKeyGenerator } = require('express-rate-limit');
-const { authenticateSession, requireDomain } = require('../../middleware/auth');
+const { authenticateSession, requireDomain, requireDeveloper } = require('../../middleware/auth');
 const { DOMAINS } = require('../../services/authorization');
 const { validate, z, objectId } = require('../../shared/middleware/validate');
 const { requireNasActive } = require('../../services/nasActivation');
@@ -58,14 +58,19 @@ function requirePortalHeader(req, res, next) {
 
 // ── The public page ─────────────────────────────────────────────────────────
 
+// Whether the public link is held ("coming soon"), and when it opens. While it
+// is held, search, asking, the conversation and the document are refused
+// (ctrl.notHeld) — except to the Developer, signed in, previewing.
+router.get('/api/portal/launch', roomLimit, ctrl.launch);
 router.get('/api/portal/room', roomLimit, ctrl.room);
 // Who may ask and the terms they accept (services/portalTerms): read by the page, recorded with each request.
 router.get('/api/portal/terms', roomLimit, ctrl.terms);
-router.get('/api/portal/search', searchLimit, validate(z.object({ q: z.string().trim().max(120).default('') }), 'query'), ctrl.search);
+router.get('/api/portal/search', searchLimit, ctrl.notHeld, validate(z.object({ q: z.string().trim().max(120).default('') }), 'query'), ctrl.search);
 router.post(
   '/api/portal/requests',
   askLimit,
   requirePortalHeader,
+  ctrl.notHeld,
   validate(
     z.object({
       // Where the document is kept: the Records library (default), Legal Services or the Laboratory.
@@ -94,9 +99,9 @@ router.post('/api/portal/leave', leaveLimit, requirePortalHeader, ctrl.leave);
 const chatLimit = perAddress(60 * 1000, 20, 'Too many messages. Please wait a moment.');
 const chatBody = z.object({ text: z.string().trim().min(1).max(1000) });
 router.get('/api/portal/chat', roomLimit, ctrl.myChat);
-router.post('/api/portal/chat', chatLimit, requirePortalHeader, validate(chatBody), ctrl.postMyChat);
+router.post('/api/portal/chat', chatLimit, requirePortalHeader, ctrl.notHeld, validate(chatBody), ctrl.postMyChat);
 // Whose and whether approved is settled before the share is touched.
-router.get('/api/portal/document', openLimit, ctrl.approvedOwn, requireNasActive, ctrl.document);
+router.get('/api/portal/document', openLimit, ctrl.notHeld, ctrl.approvedOwn, requireNasActive, ctrl.document);
 
 // ── The Records Unit's desk ─────────────────────────────────────────────────
 
@@ -147,6 +152,15 @@ router.post('/api/erms/portal/requests/:id/chat', desk, validate(idParam, 'param
 // The room's settings — weekend closure, watermark — set by the Developer only (checked in the service).
 router.get('/api/erms/portal/settings', desk, ctrl.roomSettings);
 router.put('/api/erms/portal/settings', desk, validate(z.object({ closedOnWeekends: z.boolean().optional(), watermark: z.boolean().optional() })), ctrl.saveRoomSettings);
+// When the portal opens to the public — the Developer's, on Admin › System Settings.
+const developerOnly = [authenticateSession, requireDeveloper];
+router.get('/api/dev/portal/launch', developerOnly, ctrl.launchSettings);
+router.put(
+  '/api/dev/portal/launch',
+  developerOnly,
+  validate(z.object({ launchHeld: z.boolean().optional(), launchDate: z.string().trim().regex(/^\d{4}-\d{2}-\d{2}$/).nullable().optional() })),
+  ctrl.saveLaunchSettings
+);
 // An approved seat's access — time left, pages, download — changed by the Developer only (checked in the service).
 router.patch(
   '/api/erms/portal/requests/:id/access',

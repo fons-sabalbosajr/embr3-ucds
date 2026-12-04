@@ -17,6 +17,8 @@ const changes = { headers: { "X-Portal-Request": "1" } };
 
 export const searchDocuments = async (q) => (await pub.get("/search", { params: { q } })).data.results;
 export const fetchRoom = async () => (await pub.get("/room")).data;
+/** Whether the public link is held ("coming soon"): { held, opensOn, opensAt, preview }. */
+export const fetchLaunch = async () => (await pub.get("/launch")).data;
 /** Who may ask, and the FOI and Data Privacy terms, in the version the server records acceptance of. */
 export const fetchTerms = async () => (await pub.get("/terms")).data;
 export const sendRequest = async (body) => (await pub.post("/requests", body, changes)).data;

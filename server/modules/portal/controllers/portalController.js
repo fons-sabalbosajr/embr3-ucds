@@ -5,7 +5,7 @@ const chat = require('../services/portalChat');
 const { prepare, countPages, PortalDocumentError } = require('../services/portalDocument');
 const audit = require('../../../shared/services/audit');
 const { principalOf } = require('../../../middleware/auth');
-const { DOMAINS } = require('../../../services/authorization');
+const { DOMAINS, isDeveloper } = require('../../../services/authorization');
 const { sessionCookieOptions } = require('../../../config/security');
 const nas = require('../../../services/nasStorage');
 const { recordFileEvent } = require('../../../services/nasAudit');
@@ -56,6 +56,48 @@ const terms = (req, res) => {
   res.set('Cache-Control', 'public, max-age=300');
   res.json(portalTerms.publicTerms());
 };
+
+/**
+ * Whether the public link is held (services/portalSettings launchState): the
+ * page shows "coming soon" when it is. `preview`: the Developer, signed in,
+ * sees the real portal anyway.
+ */
+const launch = wrap(async (req, res) => {
+  const state = await portalSettings.launchState();
+  res.set('Cache-Control', 'no-store');
+  res.json({ held: state.held, opensOn: state.opensOn, opensAt: state.opensAt, preview: state.held && isDeveloper(principalOf(req)) });
+});
+
+/** While the link is held, the public page does nothing — but for the Developer's preview. */
+const notHeld = wrap(async (req, res, next) => {
+  const state = await portalSettings.launchState();
+  if (state.held && !isDeveloper(principalOf(req))) {
+    return res.status(423).json({ code: 'PORTAL_NOT_OPEN', message: 'The Document Portal is not open to the public yet.', opensOn: state.opensOn });
+  }
+  return next();
+});
+
+/** The Developer's: hold the public link, and the day it opens (Admin › System Settings). */
+const launchSettings = wrap(async (req, res) => {
+  const s = await portalSettings.read();
+  const state = await portalSettings.launchState();
+  res.json({ launchHeld: s.launchHeld, launchDate: s.launchDate, held: state.held, updatedAt: s.updatedAt, updatedBy: s.updatedBy });
+});
+const saveLaunchSettings = wrap(async (req, res) => {
+  const body = req.body || {};
+  const saved = await portalSettings.save(principalOf(req), { launchHeld: body.launchHeld, launchDate: body.launchDate });
+  const state = await portalSettings.launchState();
+  await audit.record(req, {
+    domain: DOMAINS.ADMIN,
+    action: 'portal-launch',
+    label: state.held ? 'Document Portal: public link held' : 'Document Portal: public link open',
+    collection: 'app-config',
+    documentId: 'portal-settings',
+    changes: { launchHeld: saved.launchHeld, launchDate: saved.launchDate },
+    includeBody: false,
+  });
+  res.json({ launchHeld: saved.launchHeld, launchDate: saved.launchDate, held: state.held, updatedAt: saved.updatedAt, updatedBy: saved.updatedBy });
+});
 
 const search = wrap(async (req, res) => {
   res.json({ results: await portal.search(req.query.q) });
@@ -300,4 +342,4 @@ const chatSummary = wrap(async (req, res) => {
   res.json({ chats: await chat.summaryForStaff(principalOf(req)) });
 });
 
-module.exports = { myChat, postMyChat, requestChat, postRequestChat, chatSummary, terms, search, room, create, leave, approvedOwn, document, desk, decide, revoke, deciderOnly, pageCount, adjustAccess, roomSettings, saveRoomSettings };
+module.exports = { myChat, postMyChat, requestChat, postRequestChat, chatSummary, terms, search, room, create, leave, approvedOwn, document, desk, decide, revoke, deciderOnly, pageCount, adjustAccess, roomSettings, saveRoomSettings, launch, notHeld, launchSettings, saveLaunchSettings };

@@ -12,11 +12,25 @@ const { isDeveloper } = require('../../../services/authorization');
 //   watermark          the reader's name, computer and time printed across
 //                      every page. Off: the pages are shown clean, as
 //                      scanned; the approved pages are still all that is sent.
+//
+// And when the portal opens to the public — also the Developer's, on Admin ›
+// System Settings › Maintenance › Document Portal launch:
+//
+//   launchHeld         the public link is held: whoever visits it sees a
+//                      "coming soon" page, and the public routes refuse to
+//                      search, take requests or open documents. The
+//                      Developer, signed in, still sees the real portal.
+//   launchDate         YYYY-MM-DD: the hold lifts by itself at midnight
+//                      (Philippine time) that day. null: held until the
+//                      switch is turned off.
 // ---------------------------------------------------------------------------
 
 const COLLECTION = 'app-config';
 const DOC_ID = 'portal-settings';
-const DEFAULTS = Object.freeze({ closedOnWeekends: true, watermark: false });
+// The portal opens to the public in January 2027: held until then by default.
+const DEFAULTS = Object.freeze({ closedOnWeekends: true, watermark: false, launchHeld: true, launchDate: '2027-01-01' });
+const BOOLEANS = ['closedOnWeekends', 'watermark', 'launchHeld'];
+const validDate = (v) => typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v) && !Number.isNaN(Date.parse(`${v}T00:00:00Z`));
 
 let cache = null;
 
@@ -27,6 +41,9 @@ async function read() {
   const value = {
     closedOnWeekends: typeof doc?.closedOnWeekends === 'boolean' ? doc.closedOnWeekends : DEFAULTS.closedOnWeekends,
     watermark: typeof doc?.watermark === 'boolean' ? doc.watermark : DEFAULTS.watermark,
+    launchHeld: typeof doc?.launchHeld === 'boolean' ? doc.launchHeld : DEFAULTS.launchHeld,
+    // null once the Developer cleared it: held until switched off.
+    launchDate: doc && 'launchDate' in doc ? (validDate(doc.launchDate) ? doc.launchDate : null) : DEFAULTS.launchDate,
     updatedAt: doc?.updatedAt || null,
     updatedBy: doc?.updatedBy || null,
   };
@@ -38,7 +55,9 @@ async function save(user, input = {}) {
   if (!isDeveloper(user)) throw forbidden('Only the Developer sets the Document Portal room settings.', 'DEVELOPER_ONLY');
   await connectToMongo();
   const set = { updatedAt: new Date(), updatedBy: user?.username || null };
-  for (const key of Object.keys(DEFAULTS)) if (typeof input[key] === 'boolean') set[key] = input[key];
+  for (const key of BOOLEANS) if (typeof input[key] === 'boolean') set[key] = input[key];
+  if (input.launchDate === null || input.launchDate === '') set.launchDate = null;
+  else if (validDate(input.launchDate)) set.launchDate = input.launchDate;
   await getDb().collection(COLLECTION).updateOne({ _id: DOC_ID }, { $set: set }, { upsert: true });
   cache = null;
   return read();
@@ -96,4 +115,20 @@ async function roomState(at = new Date()) {
   return { open: !closed, opensAt: closed ? nextOpening(at) : null, reason: closed ? 'weekend' : null };
 }
 
-module.exports = { read, save, forget, DEFAULTS, isWeekend, nextOpening, addOpenTime, roomState };
+// ── Opening to the public ───────────────────────────────────────────────────
+
+/** Midnight, Philippine time, that starts a YYYY-MM-DD day. */
+const manilaMidnight = (day) => new Date(Date.parse(`${day}T00:00:00Z`) - MANILA_MS);
+
+/**
+ * Whether the public link is held now, and when it opens: held while the
+ * switch is on and the opening day has not come (or none is set).
+ */
+async function launchState(at = new Date()) {
+  const s = await read();
+  const opensAt = s.launchDate ? manilaMidnight(s.launchDate) : null;
+  const held = s.launchHeld && (!opensAt || at < opensAt);
+  return { held, opensOn: s.launchDate, opensAt: held ? opensAt : null };
+}
+
+module.exports = { read, save, forget, DEFAULTS, isWeekend, nextOpening, addOpenTime, roomState, launchState };
