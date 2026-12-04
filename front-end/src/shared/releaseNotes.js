@@ -12,6 +12,19 @@
 
 export const RELEASE_NOTES = [
   {
+    version: "v1.2.2",
+    date: "2026-12-04",
+    icon: "link",
+    title: "Document Portal opens in January 2027",
+    subtitle: "The public Document Portal shows a Coming soon page until it opens in January 2027, and the Developer sets the opening day in System Settings.",
+    details: [
+      "Visiting the Document Portal link shows a Coming soon page, with the days left until it opens. On the opening day it opens by itself.",
+      "Until then no requests can be sent and no documents opened from the public link.",
+      "System Settings › Maintenance has a Document Portal launch card: hold the public link and choose the opening day.",
+      "Portal Requests says when the public portal opens.",
+    ],
+  },
+  {
     version: "v1.2.1",
     date: "2026-12-03",
     icon: "rocket",
