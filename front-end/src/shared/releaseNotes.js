@@ -12,6 +12,17 @@
 
 export const RELEASE_NOTES = [
   {
+    version: "v1.2.3",
+    date: "2026-12-04",
+    icon: "link",
+    title: "The Records Unit tries the Document Portal",
+    subtitle: "Before the Document Portal opens to the public, the Records Unit can use it to try it out.",
+    details: [
+      "Signed in, the Records Unit's staff and the ERMS administrators see the real Document Portal while the public still sees Coming soon.",
+      "A banner on the portal reminds them that the public cannot use it yet.",
+    ],
+  },
+  {
     version: "v1.2.2",
     date: "2026-12-04",
     icon: "link",
