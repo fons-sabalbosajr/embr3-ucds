@@ -12,6 +12,18 @@
 
 export const RELEASE_NOTES = [
   {
+    version: "v1.2.4",
+    date: "2026-12-10",
+    icon: "pdf",
+    title: "Larger scans for the Records Unit",
+    subtitle: "Scans up to 500 MB can now be filed in ERMS, up from 100 MB.",
+    details: [
+      "The Records Unit can file scans of up to 500 MB, so a whole permit folder fits in one file.",
+      "Large uploads have more time to finish on a slow connection.",
+      "Administrators can set the limit under ERMS Config › Upload, up to 512 MB.",
+    ],
+  },
+  {
     version: "v1.2.3",
     date: "2026-12-04",
     icon: "link",
