@@ -368,7 +368,7 @@ describe('Admin Settings > ERMS Config', () => {
     const reset = await developer.agent.post('/api/erms/config/reset');
     expect(reset.status).toBe(200);
     expect(reset.body.units.legal.label).toBe('Legal Services Unit');
-    expect(reset.body.upload.maxMb).toBe(100);
+    expect(reset.body.upload.maxMb).toBe(500);
   });
 
   it('edits a menu', async () => {

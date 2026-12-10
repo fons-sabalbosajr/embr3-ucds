@@ -27,7 +27,7 @@
 #   1. Cloudflare DNS: an A record for the subdomain -> this VPS, set to
 #      "DNS only" (grey cloud). Cloudflare's proxy ends any request at 100 s
 #      and caps uploads at 100 MB; VERA's bulk checks run longer and ERMS
-#      uploads go to 256 MB.
+#      uploads go to 512 MB.
 #   2. tag:ucds-proxy in the tailnet policy.
 #
 # Usage, as root:
@@ -209,8 +209,9 @@ server {
     $SSL_OPTS
     $SSL_DH
 
-    # ERMS accepts scans up to 256 MB.
-    client_max_body_size 260m;
+    # ERMS accepts scans up to 512 MB (UPLOAD_HARD_MAX_MB in
+    # modules/erms/services/configService.js), plus room for the form fields.
+    client_max_body_size 520m;
 
     # All proxy headers live here, at server level. A proxy_set_header inside a
     # location would replace this whole list rather than add to it, silently

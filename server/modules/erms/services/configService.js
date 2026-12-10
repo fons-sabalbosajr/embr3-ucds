@@ -33,6 +33,12 @@ const { ERMS_UNITS, ERMS_UNIT_VALUES, ERMS_UNIT_LABELS } = require('../../../ser
 const COLLECTION = 'app-config';
 const DOC_ID = 'erms-config';
 
+// The largest upload the server takes at all, in MB: multer's cap in
+// modules/erms/routes.js, and the most the ERMS Config › Upload setting may
+// be. The VPS front door (scripts/vps/add-e-universe-site.sh,
+// client_max_body_size) must allow a little more than this.
+const UPLOAD_HARD_MAX_MB = 512;
+
 const CACHE_MS = process.env.VITEST ? 0 : 30 * 1000;
 let cache = { at: 0, value: null };
 
@@ -253,7 +259,8 @@ const DEFAULTS = {
     },
   },
   upload: {
-    maxMb: 100,
+    // Records Unit scans of whole permit folders run past 100 MB (Dec 2026).
+    maxMb: 500,
     allowedExtensions: ['.pdf', '.jpg', '.jpeg', '.png', '.tif', '.tiff', '.doc', '.docx', '.xls', '.xlsx'],
   },
 };
@@ -398,7 +405,7 @@ function normalize(doc) {
   return {
     units,
     upload: {
-      maxMb: Math.min(Math.max(Number(doc?.upload?.maxMb) || DEFAULTS.upload.maxMb, 1), 1024),
+      maxMb: Math.min(Math.max(Number(doc?.upload?.maxMb) || DEFAULTS.upload.maxMb, 1), UPLOAD_HARD_MAX_MB),
       allowedExtensions: allowed.length ? [...new Set(allowed)] : DEFAULTS.upload.allowedExtensions,
     },
     updatedAt: doc?.updatedAt || null,
@@ -451,4 +458,4 @@ async function reset(actor) {
 
 const invalidate = () => { cache = { at: 0, value: null }; };
 
-module.exports = { DEFAULTS, FIELD_TYPES, FOLDER_TOKENS, read, unit, docType, save, reset, invalidate, COLLECTION, DOC_ID };
+module.exports = { DEFAULTS, UPLOAD_HARD_MAX_MB, FIELD_TYPES, FOLDER_TOKENS, read, unit, docType, save, reset, invalidate, COLLECTION, DOC_ID };

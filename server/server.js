@@ -135,6 +135,10 @@ const server = http.createServer(app);
 // closed an idle one failed outright. Headers must be allowed slightly longer.
 server.keepAliveTimeout = 65 * 1000;
 server.headersTimeout = 66 * 1000;
+// A whole request may take up to 30 minutes to arrive, as the VPS front door
+// allows (proxy_send_timeout 1800s). Node's default of five minutes would cut
+// a 500 MB ERMS scan short on a slow office line.
+server.requestTimeout = 30 * 60 * 1000;
 const io = setupSocket(server, originCheck);
 // Sign-ins and sign-outs reach open screens as they happen (services/presence.js).
 require("./services/presence").attach(io);

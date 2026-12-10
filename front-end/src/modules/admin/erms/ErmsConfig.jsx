@@ -366,7 +366,7 @@ const ErmsConfig = () => {
               <Card size="small" title="Upload limits">
                 <Descriptions column={1} size="small" bordered labelStyle={{ width: 220 }}>
                   <Descriptions.Item label="Largest file (MB)">
-                    <InputNumber value={draft.upload.maxMb} min={1} max={256} onChange={(n) => setDraft((d) => ({ ...d, upload: { ...d.upload, maxMb: n || 100 } }))} />
+                    <InputNumber value={draft.upload.maxMb} min={1} max={512} onChange={(n) => setDraft((d) => ({ ...d, upload: { ...d.upload, maxMb: n || 500 } }))} />
                   </Descriptions.Item>
                   <Descriptions.Item label="Accepted file types">
                     <Select

@@ -17,7 +17,7 @@
 #     sign-in cookie must not land on the shared apex origin next to HRPMS.
 #     The app calls it cross-origin (VITE_API_BASE_URL -> the subdomain), which
 #     the server already allows: ALLOWED_ORIGINS lists the apex, and the cookie
-#     is SameSite=None; Secure. Long VERA checks and 256 MB uploads also avoid
+#     is SameSite=None; Secure. Long VERA checks and 512 MB uploads also avoid
 #     Cloudflare's proxy limits by going to the DNS-only subdomain.
 #
 # The apex nginx site belongs to another system (HRPMS), so this script is

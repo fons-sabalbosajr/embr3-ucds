@@ -51,14 +51,15 @@ const ermsAdmin = [authenticateSession, requireDomain(DOMAINS.ADMIN)];
 // share (streaming to a UNC path through multer's disk storage would mean a
 // temp file on the server and a second copy). The hard cap here is the
 // ceiling; the configured limit (ERMS Config > Upload) is checked after.
+const { UPLOAD_HARD_MAX_MB } = require('./services/configService');
 const upload = multer({
   storage: multer.memoryStorage(),
-  limits: { fileSize: 256 * 1024 * 1024, files: 1 },
+  limits: { fileSize: UPLOAD_HARD_MAX_MB * 1024 * 1024, files: 1 },
 });
 const uploadOne = (req, res, next) =>
   upload.single('file')(req, res, (err) => {
     if (!err) return next();
-    if (err.code === 'LIMIT_FILE_SIZE') return res.status(400).json({ code: 'FILE_TOO_LARGE', message: 'Files are limited to 256 MB.' });
+    if (err.code === 'LIMIT_FILE_SIZE') return res.status(400).json({ code: 'FILE_TOO_LARGE', message: `Files are limited to ${UPLOAD_HARD_MAX_MB} MB.` });
     return res.status(400).json({ code: 'BAD_UPLOAD', message: err.message || 'The upload could not be read.' });
   });
 
