@@ -12,6 +12,18 @@
 
 export const RELEASE_NOTES = [
   {
+    version: "v1.2.5",
+    date: "2026-12-14",
+    icon: "legal",
+    title: "The Legal Services Unit can request access",
+    subtitle: "Legal Services Unit staff can ask for the Legal Docket System and their ERMS in one request.",
+    details: [
+      "The Request Access page has a new choice, Legal (Docket & ERMS), for the Legal Services Unit.",
+      "One request covers both the Legal Docket System and the Legal Services Unit's ERMS.",
+      "The Developer approves it and sets what the person may do in the Docket: View, Encode or Manage.",
+    ],
+  },
+  {
     version: "v1.2.4",
     date: "2026-12-10",
     icon: "pdf",
