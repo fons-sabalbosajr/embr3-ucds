@@ -25,13 +25,15 @@ const ADM = '__test_flow_adm';
 const REQ_EMAIL = '__test_flow_request@test.local';
 const ERMS_EMAIL = '__test_flow_erms@test.local';
 const UCDS_EMAIL = '__test_flow_ucds@test.local';
+const LEGAL_EMAIL = '__test_flow_legal@test.local';
 // Made by approving requests, and removed afterwards.
 const NEW_USER = 'tflow.new';
 const UCDS_USER = 'tflow.ucds';
+const LEGAL_USER = 'tflow.legal';
 // An existing account whose username an approval may not reuse.
 const TAKEN = 'tflow.taken';
-const EMAILS = [REQ_EMAIL, ERMS_EMAIL, UCDS_EMAIL, 'sys1@test.local', `${ENC}@test.local`];
-const USERS = [DEV, ENC, ADM, NEW_USER, UCDS_USER, TAKEN];
+const EMAILS = [REQ_EMAIL, ERMS_EMAIL, UCDS_EMAIL, LEGAL_EMAIL, 'sys1@test.local', `${ENC}@test.local`];
+const USERS = [DEV, ENC, ADM, NEW_USER, UCDS_USER, LEGAL_USER, TAKEN];
 
 async function signIn(username) {
   const agent = request.agent(app);
@@ -57,7 +59,7 @@ beforeAll(async () => {
 });
 
 afterAll(async () => {
-  await collections.users.deleteMany({ $or: [{ username: { $in: USERS } }, { email: { $in: [ERMS_EMAIL, UCDS_EMAIL] } }] });
+  await collections.users.deleteMany({ $or: [{ username: { $in: USERS } }, { email: { $in: [ERMS_EMAIL, UCDS_EMAIL, LEGAL_EMAIL] } }] });
   await collections.loginStatus.deleteMany({ username: { $in: USERS } });
   await collections.signUp.deleteMany({ email: { $in: EMAILS } });
 });
@@ -173,6 +175,43 @@ describe('a Developer decides each request', () => {
     const ok = await dev.post(`/api/sign-up/${insertedId}/approve`).send({ username: UCDS_USER, permission: 'viewer', assignedYears: [year], provinces: ['bataan'] });
     expect(ok.status).toBe(201);
     expect(await collections.users.findOne({ username: UCDS_USER })).toMatchObject({ permission: 'viewer', assignedYears: [year], bataan: 'readWrite', canManageData: true, nasContainers: [] });
+  });
+});
+
+describe('the Legal Services Unit', () => {
+  it('asks for the Legal Docket and its ERMS in one request, and the Developer sets the Docket access', async () => {
+    const asked = await request(app).post('/register').send({ name: 'Legal Person', division: 'Legal Services Unit', position: 'Attorney III', email: LEGAL_EMAIL, system: 'legal' });
+    expect(asked.status).toBe(201);
+    const req = await collections.signUp.findOne({ email: LEGAL_EMAIL });
+    expect(req).toMatchObject({ system: 'legal', ermsUnit: 'legal', status: 'pending' });
+
+    const { agent: dev } = await signIn(DEV);
+    const waiting = await dev.get('/api/sign-up').query({ status: 'pending' });
+    expect(waiting.body.find((r) => r.email === LEGAL_EMAIL).accessLabel).toMatch(/Legal Docket/);
+
+    const body = { username: LEGAL_USER, permission: 'records', ermsUnit: 'legal', provinces: ['bataan'] };
+    // An unknown Docket level: refused, nothing made.
+    expect((await dev.post(`/api/sign-up/${req._id}/approve`).send({ ...body, legalAccess: 'owner' })).status).toBe(400);
+    expect(await collections.users.countDocuments({ username: LEGAL_USER })).toBe(0);
+
+    const res = await dev.post(`/api/sign-up/${req._id}/approve`).send({ ...body, legalAccess: 'manage' });
+    expect(res.status).toBe(201);
+    expect(res.body.accessLabel).toBe('ERMS — Legal Services Unit, with the Legal Docket (Manage)');
+    expect(await collections.users.findOne({ username: LEGAL_USER })).toMatchObject({ permission: 'records', ermsUnit: 'legal', legalAccess: 'manage', nasContainers: ['legal'] });
+
+    // They sign in to their unit's ERMS, with the Docket beside it.
+    const signin = await request.agent(app).post('/login').send({ username: LEGAL_EMAIL, password: res.body.temporaryPassword });
+    expect(signin.status).toBe(200);
+    expect(signin.body).toMatchObject({ role: 'records', ermsUnit: 'legal', legalAccess: 'manage' });
+    expect(signin.body.domains).toEqual(expect.arrayContaining(['erms', 'legal']));
+  });
+
+  it('names the access in words for the mail and the request list', async () => {
+    const { describeAccess } = await import('../services/accountRequests.js');
+    expect(describeAccess({ system: 'legal' })).toBe('Legal Docket System and ERMS — Legal Services Unit');
+    expect(describeAccess({ permission: 'records', ermsUnit: 'legal' })).toBe('ERMS — Legal Services Unit, with the Legal Docket (Encode)');
+    expect(describeAccess({ permission: 'records', ermsUnit: 'laboratory' })).toBe('ERMS — Laboratory Unit');
+    expect(describeAccess({ permission: 'developer' })).toBe('Developer');
   });
 });
 

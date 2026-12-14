@@ -1,5 +1,5 @@
 import React, { useState } from "react";
-import { Form, Input, Button, Radio, Select } from "antd";
+import { Alert, Form, Input, Button, Radio, Select } from "antd";
 import { Link, useNavigate } from "react-router-dom";
 import axios from "axios";
 import { modal } from "./shared/feedback";
@@ -13,6 +13,17 @@ import VeraChat from "./modules/vera/VeraChat";
 // from the browser, which meant a public key in the bundle, a second mail
 // system to configure, and — because it was never configured — a
 // "Configuration Error" dialog for everyone who registered.
+//
+// Legal (14 Dec 2026): the Legal Services Unit asks for the Legal Docket
+// System and its own ERMS in one request. The Developer approves it as an
+// ERMS User of the Legal Services Unit and sets the Docket access.
+
+// The systems a person may ask for, three abreast: a name and what it is for.
+const SYSTEM_CHOICES = [
+  { value: "ucds", label: "UCDS", hint: "Planning" },
+  { value: "erms", label: "ERMS", hint: "Records" },
+  { value: "legal", label: "Legal", hint: "Docket & ERMS" },
+];
 
 const Register = () => {
   const [isLoading, setIsLoading] = useState(false);
@@ -31,7 +42,7 @@ const Register = () => {
           position: values.position.trim(),
           email: values.email.trim(),
           system: values.system,
-          ermsUnit: values.system === "erms" ? values.ermsUnit : undefined,
+          ermsUnit: values.system === "erms" ? values.ermsUnit : values.system === "legal" ? "legal" : undefined,
         },
         { withCredentials: true }
       );
@@ -104,25 +115,45 @@ const Register = () => {
           rules={[{ required: true, message: "Choose the system you need." }]}
         >
           <Radio.Group optionType="button" buttonStyle="solid" style={{ display: "flex" }}>
-            <Radio.Button value="ucds" style={{ flex: 1, textAlign: "center" }}>UCDS — Planning</Radio.Button>
-            <Radio.Button value="erms" style={{ flex: 1, textAlign: "center" }}>ERMS — Records</Radio.Button>
+            {SYSTEM_CHOICES.map((c) => (
+              <Radio.Button
+                key={c.value}
+                value={c.value}
+                style={{ flex: 1, textAlign: "center", height: "auto", lineHeight: 1.3, padding: "6px 4px" }}
+              >
+                <div style={{ fontWeight: 600 }}>{c.label}</div>
+                <div style={{ fontSize: 12 }}>{c.hint}</div>
+              </Radio.Button>
+            ))}
           </Radio.Group>
         </Form.Item>
 
         <Form.Item noStyle shouldUpdate={(a, b) => a.system !== b.system}>
           {({ getFieldValue }) =>
             getFieldValue("system") === "erms" ? (
-              <Form.Item name="ermsUnit" label="ERMS unit" rules={[{ required: true, message: "Choose the unit you work in." }]}>
+              <Form.Item
+                name="ermsUnit"
+                label="ERMS unit"
+                extra="Legal Services Unit staff: choose Legal above, for the Docket and ERMS together."
+                rules={[{ required: true, message: "Choose the unit you work in." }]}
+              >
                 <Select
                   size="large"
                   placeholder="Choose your unit"
                   options={[
                     { value: "records", label: "Records Unit" },
-                    { value: "legal", label: "Legal Services Unit" },
                     { value: "laboratory", label: "Laboratory Unit" },
                   ]}
                 />
               </Form.Item>
+            ) : getFieldValue("system") === "legal" ? (
+              <Alert
+                type="info"
+                showIcon
+                style={{ marginBottom: 24 }}
+                message="For the Legal Services Unit"
+                description="One request covers the Legal Docket System and the Legal Services Unit's ERMS. The Developer approves both and sets what you may do in the Docket."
+              />
             ) : null
           }
         </Form.Item>

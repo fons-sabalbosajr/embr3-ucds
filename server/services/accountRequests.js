@@ -3,7 +3,17 @@ const bcrypt = require('bcrypt');
 const { connectToMongo, collections, ObjectId } = require('../config/db');
 const mailer = require('./mailer');
 const templates = require('./mailTemplates');
-const { ROLES, ROLE_LABELS, ASSIGNABLE_ROLES, ERMS_UNIT_VALUES, ERMS_UNIT_LABELS } = require('./authorization');
+const {
+  ROLES,
+  ROLE_LABELS,
+  ASSIGNABLE_ROLES,
+  ERMS_UNIT_VALUES,
+  ERMS_UNIT_LABELS,
+  LEGAL_ACCESS,
+  LEGAL_LEVELS,
+  legalAccessOf,
+  canAccessAllYears,
+} = require('./authorization');
 const { PROVINCE_KEYS } = require('./provinces');
 const { badRequest, conflict, notFoundError } = require('../shared/middleware/errorHandler');
 
@@ -11,11 +21,13 @@ const { badRequest, conflict, notFoundError } = require('../shared/middleware/er
 // Account requests: the only way into E-Universe.
 //
 //   1. Someone asks on the public Request Access page, saying which system
-//      they need — UCDS (the planning register) or ERMS, and for ERMS which
-//      unit. The request is recorded `pending`; the Developers are mailed,
-//      and the person gets an acknowledgement.
+//      they need — UCDS (the planning register), ERMS and for ERMS which
+//      unit, or Legal: the Legal Services Unit's Legal Docket together with
+//      that unit's ERMS (14 Dec 2026). The request is recorded `pending`; the
+//      Developers are mailed, and the person gets an acknowledgement.
 //   2. A Developer approves it — choosing the account type, the ERMS unit,
-//      the year containers and provinces — or turns it down with a reason.
+//      the Legal Docket access, the year containers and provinces — or turns
+//      it down with a reason.
 //      Approving creates the account with a generated password and mails the
 //      person their sign-in details; turning down mails them the reason.
 //
@@ -28,14 +40,33 @@ const { badRequest, conflict, notFoundError } = require('../shared/middleware/er
 const SYSTEMS = {
   ucds: 'UCDS — Universe Central DB',
   erms: 'ERMS — Records Management',
+  // The Legal Services Unit's staff: one request for the Legal Docket and the
+  // unit's ERMS. Approved, it is an ERMS User of the Legal Services Unit, who
+  // holds the Docket by type (authorization.legalAccessOf).
+  legal: 'Legal Docket System and ERMS — Legal Services Unit',
 };
 
-/** In words, for the mail and the screens: "ERMS — Legal Services Unit". */
-function describeAccess({ system, ermsUnit, permission } = {}) {
+/** The Legal Docket access levels in words, as User Accounts names them. */
+const LEGAL_ACCESS_LABELS = {
+  [LEGAL_ACCESS.NONE]: 'No access',
+  [LEGAL_ACCESS.VIEW]: 'View',
+  [LEGAL_ACCESS.EDIT]: 'Encode',
+  [LEGAL_ACCESS.MANAGE]: 'Manage',
+};
+
+/** In words, for the mail and the screens: "ERMS — Legal Services Unit, with the Legal Docket (Encode)". */
+function describeAccess({ system, ermsUnit, permission, legalAccess } = {}) {
   if (permission) {
-    if (permission === ROLES.RECORDS) return `ERMS — ${ERMS_UNIT_LABELS[ermsUnit] || ERMS_UNIT_LABELS.records}`;
-    return `${ROLE_LABELS[permission] || permission}${permission === ROLES.DEVELOPER ? '' : ' (UCDS)'}`;
+    const base =
+      permission === ROLES.RECORDS
+        ? `ERMS — ${ERMS_UNIT_LABELS[ermsUnit] || ERMS_UNIT_LABELS.records}`
+        : `${ROLE_LABELS[permission] || permission}${permission === ROLES.DEVELOPER ? '' : ' (UCDS)'}`;
+    // A Developer holds the Docket with everything else; nobody needs telling.
+    if (canAccessAllYears({ permission })) return base;
+    const docket = legalAccessOf({ permission, ermsUnit, legalAccess });
+    return docket === LEGAL_ACCESS.NONE ? base : `${base}, with the Legal Docket (${LEGAL_ACCESS_LABELS[docket]})`;
   }
+  if (system === 'legal') return SYSTEMS.legal;
   if (system === 'erms') return `ERMS — ${ERMS_UNIT_LABELS[ermsUnit] || 'unit not given'}`;
   if (system === 'ucds') return SYSTEMS.ucds;
   return 'Not stated';
@@ -100,9 +131,14 @@ async function list({ status } = {}) {
 /**
  * Approve a request and make the account.
  *
- * `input`: { username, permission, ermsUnit, assignedYears, provinces, name,
- * email, division, designation }. Everything the Developer leaves out falls
- * back to the request.
+ * `input`: { username, permission, ermsUnit, legalAccess, assignedYears,
+ * provinces, name, email, division, designation }. Everything the Developer
+ * leaves out falls back to the request.
+ *
+ * `legalAccess` is the Legal Docket access: none | view | edit | manage, or
+ * left out (or `default`) to follow the account type — an ERMS User of the
+ * Legal Services Unit encodes, nobody else holds it. A Developer manages the
+ * Docket by type, so it is not set on one.
  */
 async function approve(id, input, actor) {
   await connectToMongo();
@@ -120,6 +156,16 @@ async function approve(id, input, actor) {
   if (permission === ROLES.RECORDS && !ERMS_UNIT_VALUES.includes(ermsUnit)) {
     throw badRequest('Choose the ERMS unit the person works in.', 'UNIT_REQUIRED');
   }
+
+  // The Legal Docket. Stored only where it differs from what the type gives,
+  // so the account keeps following its type (as User Accounts' "default" does).
+  const wantedLegal = String(input.legalAccess ?? '').trim().toLowerCase();
+  if (wantedLegal && wantedLegal !== 'default' && !LEGAL_LEVELS.includes(wantedLegal)) {
+    throw badRequest('Choose the Legal Docket access: No access, View, Encode or Manage.', 'LEGAL_ACCESS_INVALID');
+  }
+  const byType = legalAccessOf({ permission, ermsUnit });
+  const legalAccess =
+    wantedLegal && wantedLegal !== 'default' && !canAccessAllYears({ permission }) && wantedLegal !== byType ? wantedLegal : null;
 
   const name = String(input.name ?? request.name ?? '').trim().slice(0, 120);
   const email = String(input.email ?? request.email ?? '').trim().toLowerCase().slice(0, 160);
@@ -172,6 +218,7 @@ async function approve(id, input, actor) {
     password: await bcrypt.hash(password, 10),
     permission,
     ...(ermsUnit ? { ermsUnit } : {}),
+    ...(legalAccess ? { legalAccess, legalAccessUpdatedAt: now, legalAccessUpdatedBy: actor?.username || 'unknown' } : {}),
     assignedYears: years,
     ...provinces,
     // An ERMS User holds their unit's storage container (authorization.nasContainersOf);
@@ -217,6 +264,7 @@ async function approve(id, input, actor) {
   const { password: _hash, ...safe } = user;
   return {
     user: { ...safe, _id: inserted.insertedId },
+    accessLabel: describeAccess(user),
     emailSent,
     // The Developer sees the password only when the mail did not go, to pass it on by hand.
     temporaryPassword: emailSent ? undefined : password,
@@ -245,4 +293,4 @@ async function reject(id, { reason } = {}, actor) {
   return { request, emailSent };
 }
 
-module.exports = { SYSTEMS, describeAccess, developerAddresses, temporaryPassword, suggestUsername, freeUsername, list, approve, reject };
+module.exports = { SYSTEMS, LEGAL_ACCESS_LABELS, describeAccess, developerAddresses, temporaryPassword, suggestUsername, freeUsername, list, approve, reject };

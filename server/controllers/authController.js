@@ -73,16 +73,19 @@ async function register(req, res) {
   const division = cleanField(req.body?.division, 120);
   const position = cleanField(req.body?.position, 120);
   const email = cleanField(req.body?.email, 160).toLowerCase();
-  // Which system the person needs — UCDS or ERMS, and for ERMS the unit. The
-  // Developer decides the account from it, and may still choose otherwise.
+  // Which system the person needs — UCDS, ERMS and for ERMS the unit, or
+  // Legal: the Legal Services Unit's Legal Docket and its ERMS, which is the
+  // Legal Services Unit as the ERMS unit. The Developer decides the account
+  // from it, and may still choose otherwise.
   const system = cleanField(req.body?.system, 10).toLowerCase();
-  const ermsUnit = system === 'erms' ? cleanField(req.body?.ermsUnit, 20).toLowerCase() : null;
+  const ermsUnit =
+    system === 'legal' ? 'legal' : system === 'erms' ? cleanField(req.body?.ermsUnit, 20).toLowerCase() : null;
   if (!name || !division || !position || !email) {
     return res.status(400).json({ error: 'Name, division/section, position, and email are required' });
   }
   if (!EMAIL_RE.test(email)) return res.status(400).json({ error: 'Enter a valid email address.' });
   if (system && !Object.keys(accountRequests.SYSTEMS).includes(system)) {
-    return res.status(400).json({ error: 'Choose UCDS or ERMS.' });
+    return res.status(400).json({ error: 'Choose UCDS, ERMS or Legal.' });
   }
   if (system === 'erms' && !ERMS_UNIT_VALUES.includes(ermsUnit)) {
     return res.status(400).json({ error: 'Choose the ERMS unit you work in.' });
