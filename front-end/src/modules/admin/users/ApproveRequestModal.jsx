@@ -11,8 +11,10 @@ const { Text, Paragraph } = Typography;
 // ---------------------------------------------------------------------------
 // The Developer's decision on an account request.
 //
-// Approve: choose the system (UCDS or ERMS) and what goes with it — the type
-// and year containers for UCDS, the unit for ERMS — and the provinces. The
+// Approve: choose the system (UCDS, ERMS or Legal) and what goes with it — the
+// type and year containers for UCDS, the unit for ERMS, the Legal Docket
+// access for Legal (an ERMS User of the Legal Services Unit, who also works in
+// the Legal Docket) — and the provinces. The
 // server makes the account with a generated password and emails the person
 // their sign-in details (mailTemplates.accountApproved). Only when that email
 // could not be sent is the password shown here, to pass on by hand.
@@ -34,6 +36,13 @@ const UNITS = [
   { value: "records", label: "Records Unit" },
   { value: "legal", label: "Legal Services Unit" },
   { value: "laboratory", label: "Laboratory Unit" },
+];
+// What a Legal Services Unit account may do in the Legal Docket; the same
+// levels as Edit Access in User Accounts. Encode is what the unit gets by type.
+const DOCKET_LEVELS = [
+  { value: "view", label: "View", hint: "Reads the docket, its reports and its tables." },
+  { value: "edit", label: "Encode", hint: "Also opens cases (taking the next docket number) and encodes them." },
+  { value: "manage", label: "Manage", hint: "Also the docket's settings, imports, VERA's check, year containers and tables." },
 ];
 const UCDS_TYPES = [
   { value: "planning", label: "Planning Admin", hint: "Edits the register, reads its history; storage containers designated later." },
@@ -62,7 +71,10 @@ export const ApproveRequestModal = ({ request, open, onClose }) => {
   // The form starts from what the person asked for.
   useEffect(() => {
     if (!open || !request) return;
-    const system = request.system === "ucds" ? "ucds" : request.system === "erms" ? "erms" : undefined;
+    // A Legal Services Unit request — from the Legal option, or an older one
+    // made as ERMS with that unit — is approved as Legal, with the Docket.
+    const legal = request.system === "legal" || (request.system === "erms" && request.ermsUnit === "legal");
+    const system = legal ? "legal" : request.system === "ucds" ? "ucds" : request.system === "erms" ? "erms" : undefined;
     form.setFieldsValue({
       name: request.name,
       email: request.email,
@@ -70,11 +82,12 @@ export const ApproveRequestModal = ({ request, open, onClose }) => {
       designation: request.position,
       username: request.suggestedUsername || "",
       system,
-      ermsUnit: request.ermsUnit || undefined,
+      ermsUnit: legal ? undefined : request.ermsUnit || undefined,
+      legalAccess: "edit",
       ucdsType: "viewer",
       assignedYears: [],
-      // The Records Unit files for the whole region; the other units and UCDS start empty.
-      provinces: system === "erms" ? ALL_PROVINCES : [],
+      // ERMS and the Legal Services Unit work for the whole region; UCDS starts empty.
+      provinces: system === "erms" || system === "legal" ? ALL_PROVINCES : [],
     });
   }, [open, request, form]);
 
@@ -87,7 +100,8 @@ export const ApproveRequestModal = ({ request, open, onClose }) => {
 
   const submit = async () => {
     const v = await form.validateFields();
-    const permission = v.system === "erms" ? "records" : v.system === "developer" ? "developer" : v.ucdsType;
+    const permission = v.system === "erms" || v.system === "legal" ? "records" : v.system === "developer" ? "developer" : v.ucdsType;
+    const ermsUnit = v.system === "legal" ? "legal" : v.system === "erms" ? v.ermsUnit : undefined;
     setSaving(true);
     setError(null);
     try {
@@ -98,7 +112,9 @@ export const ApproveRequestModal = ({ request, open, onClose }) => {
         designation: v.designation,
         username: v.username.trim(),
         permission,
-        ermsUnit: permission === "records" ? v.ermsUnit : undefined,
+        ermsUnit,
+        // Only a Legal account is asked; every other type follows its default.
+        legalAccess: v.system === "legal" ? v.legalAccess : undefined,
         assignedYears: permission === "records" ? [] : v.assignedYears || [],
         provinces: v.provinces || [],
       });
@@ -148,6 +164,7 @@ export const ApproveRequestModal = ({ request, open, onClose }) => {
           <Descriptions bordered size="small" column={1}>
             <Descriptions.Item label="Name">{done.user.name}</Descriptions.Item>
             <Descriptions.Item label="Username"><Text code copyable>{done.user.username}</Text></Descriptions.Item>
+            {done.accessLabel && <Descriptions.Item label="Access">{done.accessLabel}</Descriptions.Item>}
             {done.temporaryPassword && (
               <Descriptions.Item label="Temporary password">
                 <Text code copyable={{ icon: <CopyOutlined /> }}>{done.temporaryPassword}</Text>
@@ -199,17 +216,37 @@ export const ApproveRequestModal = ({ request, open, onClose }) => {
               options={[
                 { value: "ucds", label: "UCDS — Planning" },
                 { value: "erms", label: "ERMS — Records" },
+                { value: "legal", label: "Legal — Docket & ERMS" },
                 { value: "developer", label: "Developer" },
               ]}
-              onChange={(e) => form.setFieldsValue({ provinces: e.target.value === "erms" ? ALL_PROVINCES : form.getFieldValue("provinces") })}
+              onChange={(e) =>
+                form.setFieldsValue({ provinces: ["erms", "legal"].includes(e.target.value) ? ALL_PROVINCES : form.getFieldValue("provinces") })
+              }
             />
           </Form.Item>
 
-          <Form.Item noStyle shouldUpdate={(a, b) => a.system !== b.system || a.ucdsType !== b.ucdsType}>
+          <Form.Item noStyle shouldUpdate={(a, b) => a.system !== b.system || a.ucdsType !== b.ucdsType || a.legalAccess !== b.legalAccess}>
             {({ getFieldValue }) => {
               const system = getFieldValue("system");
               if (system === "developer") {
                 return <Alert type="warning" showIcon style={{ marginBottom: 16 }} message="A Developer holds everything: both systems, administration, the NAS and every storage container — and approves accounts." />;
+              }
+              if (system === "legal") {
+                const level = DOCKET_LEVELS.find((l) => l.value === getFieldValue("legalAccess"));
+                return (
+                  <>
+                    <Alert
+                      type="info"
+                      showIcon
+                      style={{ marginBottom: 16 }}
+                      message="ERMS User of the Legal Services Unit"
+                      description="The account gets the Legal Services Unit's ERMS and its storage container, and the Legal Docket System at the level chosen below."
+                    />
+                    <Form.Item name="legalAccess" label="Legal Docket access" extra={level?.hint} rules={[{ required: true, message: "Choose the Docket access." }]}>
+                      <Radio.Group options={DOCKET_LEVELS.map((l) => ({ value: l.value, label: l.label }))} />
+                    </Form.Item>
+                  </>
+                );
               }
               if (system === "erms") {
                 return (

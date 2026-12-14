@@ -171,10 +171,11 @@ const PUBLIC_KB = Object.freeze([
     answer:
       'From the sign-in page choose **Request an account**, then:\n' +
       '1. Enter your **name**, your **division / section**, your **position** and your **email address**.\n' +
-      '2. Submit.\n\n' +
-      'Your request waits for an **administrator to approve it**. Once it is approved, your account details are sent to the email address you gave. ' +
+      '2. Choose the **system you need**: **UCDS — Planning**, **ERMS — Records** (then your unit), or **Legal — Docket** if you are with the **Legal Services Unit** — that one request covers the Legal Docket System and the unit\'s ERMS.\n' +
+      '3. Submit.\n\n' +
+      'Your request waits for the **Developer to approve it**. Once it is approved, your account details are sent to the email address you gave. ' +
       'You do not choose a username or password on that form.',
-    keywords: ['get an account', 'request an account', 'request access', 'register', 'registration', 'sign up', 'signup', 'new account', 'new user', 'create account', 'how do i join'],
+    keywords: ['get an account', 'request an account', 'request access', 'register', 'registration', 'sign up', 'signup', 'new account', 'new user', 'create account', 'how do i join', 'docket account', 'legal docket access', 'legal services unit account'],
   },
   {
     id: 'pub-pending',
