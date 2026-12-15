@@ -12,6 +12,18 @@
 
 export const RELEASE_NOTES = [
   {
+    version: "v1.2.6",
+    date: "2026-12-15",
+    icon: "rocket",
+    title: "Faster pages for a growing office",
+    subtitle: "Pages load faster when many people are signed in, and NOV case details stay with the Legal Services Unit.",
+    details: [
+      "Signing in, the Monitoring Plan and the Legal Docket open faster when many people use E-Universe at once.",
+      "On the Monitoring Plan, a firm's NOV tag shows the docket number and the NOV date. The Legal Services Unit, the administrators and accounts with Legal Docket access still see the full case.",
+      "NOV tags cover the provinces assigned to your account.",
+    ],
+  },
+  {
     version: "v1.2.5",
     date: "2026-12-14",
     icon: "legal",
