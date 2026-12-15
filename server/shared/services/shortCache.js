@@ -24,7 +24,9 @@
 //
 // One process, in memory: the application runs as a single Node process. A
 // second process would keep its own copy, which is still correct (each is at
-// most `ttlMs` stale), only less effective.
+// most `ttlMs` stale), only less effective. An answer nobody may be handed any
+// more is dropped within a few minutes, so a key with a day in it does not
+// stay for as long as the server runs.
 // ---------------------------------------------------------------------------
 
 const entries = new Map(); // key -> { expires, staleUntil?, value?, pending?, refreshing? }
@@ -33,6 +35,14 @@ const settled = (ttlMs, staleMs, value) => {
   const expires = Date.now() + ttlMs;
   return { expires, staleUntil: expires + staleMs, value };
 };
+
+const SWEEP_MS = 5 * 60 * 1000;
+let swept = Date.now();
+function sweep(now) {
+  if (now - swept < SWEEP_MS) return;
+  swept = now;
+  for (const [key, e] of entries) if (!e.pending && e.staleUntil <= now) entries.delete(key);
+}
 
 /** Work the answer out again behind the one being handed over. */
 function refreshBehind(key, hit, ttlMs, staleMs, compute) {
@@ -55,6 +65,7 @@ function refreshBehind(key, hit, ttlMs, staleMs, compute) {
 
 async function cached(key, ttlMs, compute, { staleMs = 0 } = {}) {
   const now = Date.now();
+  sweep(now);
   const hit = entries.get(key);
   if (hit) {
     if (hit.pending) return hit.pending;

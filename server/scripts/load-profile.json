@@ -42,7 +42,8 @@
    "GET /api/users?username=__rec_planning",
    "POST /api/check-data",
    "GET /api/ucds/duplicates",
-   "GET /api/get-province-data?province=Bataan"
+   "GET /api/get-province-data?province=Bataan",
+   "GET /api/ucds/legal-nov?province=Bataan"
   ],
   "/e-universe/province/Pampanga": [
    "GET /auth-check",
@@ -54,7 +55,8 @@
    "GET /api/users?username=__rec_planning",
    "POST /api/check-data",
    "GET /api/ucds/duplicates",
-   "GET /api/get-province-data?province=Pampanga"
+   "GET /api/get-province-data?province=Pampanga",
+   "GET /api/ucds/legal-nov?province=Pampanga"
   ],
   "/e-universe/survey": [
    "GET /auth-check",
@@ -150,7 +152,8 @@
    "GET /api/users?username=__rec_admin",
    "POST /api/check-data",
    "GET /api/ucds/duplicates",
-   "GET /api/get-province-data?province=Bulacan"
+   "GET /api/get-province-data?province=Bulacan",
+   "GET /api/ucds/legal-nov?province=Bulacan"
   ]
  },
  "records": {
@@ -192,6 +195,14 @@
    "GET /api/users?username=__rec_legal",
    "GET /api/erms/units",
    "GET /api/erms/units/legal/documents?page=1&pageSize=25&sortBy=createdAt&sortDir=-1"
+  ],
+  "/e-universe/legal/2026/dashboard": [
+   "GET /api/legal/meta",
+   "GET /api/legal/2026/dashboard"
+  ],
+  "/e-universe/legal/2026/cases/bulacan": [
+   "GET /api/legal/meta",
+   "GET /api/legal/2026/cases?province=bulacan"
   ]
  },
  "laboratory": {

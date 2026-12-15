@@ -11,7 +11,28 @@ installSessionTransport();
 // Links opened in a new tab from inside the application keep this tab's account.
 installSameAccountTabs();
 
-const queryClient = new QueryClient();
+// Every screen's reads, unless one sets its own.
+//
+// Coming back to the window read everything on the screen again, each time:
+// people move between E-Universe and a spreadsheet all day, and with 200 of
+// them that was load nobody asked for. Now only what is over a minute old.
+// Changes still arrive as they happen, over the socket.
+//
+// A refusal (signed out, not allowed, not found, too many requests) is an
+// answer: asking three more times changes nothing and adds to the load.
+const REFOCUS_AFTER_MS = 60 * 1000;
+const refused = (error) => {
+  const status = error?.response?.status ?? error?.status;
+  return status >= 400 && status < 500;
+};
+const queryClient = new QueryClient({
+  defaultOptions: {
+    queries: {
+      refetchOnWindowFocus: (query) => Date.now() - query.state.dataUpdatedAt > REFOCUS_AFTER_MS,
+      retry: (failures, error) => !refused(error) && failures < 2,
+    },
+  },
+});
 
 // No ConfigProvider here. Theming lives in ThemeProvider inside App, so there
 // is one provider for the whole application; a bare outer ConfigProvider only

@@ -133,6 +133,7 @@ async function saveColumns(year, id, columns, actor) {
     { _id: table._id },
     { $set: { 'table.columns': next, updatedAt: new Date(), updatedBy: actor?.username || 'unknown' } }
   );
+  menuItems.changed();
   return next;
 }
 
@@ -156,6 +157,7 @@ function cleanValues(columns, values) {
 async function countRows(year, tableId) {
   const n = await rows().countDocuments({ year, tableId });
   await items().updateOne({ _id: new ObjectId(tableId) }, { $set: { 'table.rowCount': n } });
+  menuItems.changed();
   return n;
 }
 

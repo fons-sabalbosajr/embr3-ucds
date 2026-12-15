@@ -145,8 +145,10 @@ async function importWorkbook(user, year, { file, buffer, mode = 'new', province
     }
     if (updates.length) line.updated = (await store.cases().bulkWrite(updates, { ordered: false })).modifiedCount;
     report.push(line);
+    if (inserts.length || updates.length) store.changed();
   }
   for (let i = 0; i < logs.length; i += 1000) await store.log().insertMany(logs.slice(i, i + 1000), { ordered: false });
+  if (logs.length) store.changed();
   const totals = report.reduce((a, l) => ({ read: a.read + l.read, inserted: a.inserted + l.inserted, updated: a.updated + l.updated, unchanged: a.unchanged + l.unchanged }), { read: 0, inserted: 0, updated: 0, unchanged: 0 });
   if (!totals.read && report.every((l) => l.problem)) throw badRequest('No province sheet of the docketing workbook was found in that file.', 'NOT_A_DOCKET');
   return { year, mode, sheets: report, totals };

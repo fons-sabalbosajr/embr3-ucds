@@ -1,6 +1,7 @@
 const express = require('express');
 const multer = require('multer');
-const { authenticateSession, requireDomain, principalOf } = require('../../middleware/auth');
+const { authenticateSession, requireDomain, resolveYearContext, principalOf } = require('../../middleware/auth');
+const jsonAnswer = require('../../shared/services/jsonAnswer');
 const { DOMAINS, LEGAL_ACCESS, hasLegalAccess, legalAccessOf } = require('../../services/authorization');
 const { expensiveLimiter } = require('../../config/security');
 const { logActivity } = require('../../middleware/activityLog');
@@ -141,7 +142,9 @@ router.get('/api/legal/access', base, manage, wrap(async (req) => {
 }));
 
 // ── Cases ────────────────────────────────────────────────────────────────
-router.get('/api/legal/:year/cases', year, wrap(async (req) => ({ cases: await caseService.list(req.legalYear, { province: req.query.province }) })));
+router.get('/api/legal/:year/cases', year, wrap(async (req, res) => {
+  await jsonAnswer.send(req, res, await caseService.listAnswer(req.legalYear, { province: req.query.province }));
+}));
 router.get('/api/legal/:year/cases/:id', year, wrap(async (req) => ({ case: await caseService.get(req.legalYear, req.params.id) })));
 router.get('/api/legal/:year/cases/:id/history', year, wrap(async (req) => ({ history: await caseService.history(req.legalYear, req.params.id) })));
 // The documents ERMS Legal filed under the case's docket number (services/ermsLink.js).
@@ -196,21 +199,21 @@ router.post('/api/legal/:year/matches/:id/decide', year, edit, live('matches'), 
 router.post('/api/legal/:year/cases/:id/unlink', year, edit, live('matches'), logActivity, wrap(async (req) => matchService.unlink(me(req), req.legalYear, req.params.id)));
 
 // The Universe Central DB's side: an establishment's record lists the Legal
-// Docket cases linked to it (approved matches). Read with the register's own
-// access; opening a case still needs the Legal Docket.
-// The register's year: the session's active year container (the Monitoring Plan open).
-const registerYear = (req) => Number(req.session?.activeYear) || new Date().getFullYear();
+// Docket cases linked to it (approved matches), and detected (the same docket,
+// PAB case, IIS report, or firm in the town). Read with the register's own
+// access, year and provinces. An account without the Legal Docket is told only
+// that there is an NOV, never the case (services/legalNov.js).
 const legalNov = require('./services/legalNov');
-router.get('/api/ucds/legal-cases', authenticateSession, requireDomain(DOMAINS.UCDS), wrap(async (req) => ({
-  // Linked by a legal user, and detected (the same docket, PAB case, IIS report, or firm in the town).
-  cases: await legalNov.forEstablishment(registerYear(req), req.query.serial),
-  canOpen: hasLegalAccess(me(req), LEGAL_ACCESS.VIEW),
-})));
+const register = [authenticateSession, requireDomain(DOMAINS.UCDS), resolveYearContext];
+const novView = (req) => ({ allowed: req.provinceKeys, full: hasLegalAccess(me(req), LEGAL_ACCESS.VIEW) });
+router.get('/api/ucds/legal-cases', register, wrap(async (req) => {
+  const view = novView(req);
+  return { cases: await legalNov.forEstablishment(req.activeYear, req.query.serial, view), canOpen: view.full };
+}));
 // A province's establishments with a case (an NOV) in the Legal Docket: { serial: cases }.
-router.get('/api/ucds/legal-nov', authenticateSession, requireDomain(DOMAINS.UCDS), wrap(async (req) => ({
-  establishments: await legalNov.forProvince(registerYear(req), String(req.query.province || '')),
-  canOpen: hasLegalAccess(me(req), LEGAL_ACCESS.VIEW),
-})));
+router.get('/api/ucds/legal-nov', register, wrap(async (req, res) => {
+  await jsonAnswer.send(req, res, await legalNov.provinceAnswer(req.activeYear, String(req.query.province || ''), novView(req)));
+}));
 
 // ── The year's own tables ────────────────────────────────────────────────
 router.get('/api/legal/:year/tables', year, wrap(async (req) => ({ items: await tables.list(req.legalYear) })));

@@ -4,8 +4,26 @@ const { Server } = require('socket.io');
 let provinceViewers = {}; // Changed to let if you plan to reassign; if not, const is fine.
 const mbuViewers = [];
 
+// Who is viewing, told to the people viewing the same thing, once for the
+// joins and leaves of the same moment. It went to every open screen in
+// E-Universe, with everyone's name and photo, each time anyone opened or left
+// a province: 200 people moving about is 200 messages per click.
+const COALESCE_MS = 1000;
+const waiting = new Map(); // room -> timer
+function tellRoom(io, room, event, listOf) {
+  if (waiting.has(room)) return;
+  const timer = setTimeout(() => {
+    waiting.delete(room);
+    io.to(room).emit(event, listOf());
+  }, COALESCE_MS);
+  timer.unref?.();
+  waiting.set(room, timer);
+}
+const provinceRoom = (province) => `viewers:province:${province}`;
+
 // Generic manager for array-based viewer lists
 function createViewerManager(viewersArray, viewersEventName, socketUserKey, logPrefix) {
+  const room = `viewers:${logPrefix}`;
   const join = (socket, io, { user }) => {
     if (!user || typeof user.username !== 'string') {
       // console.error(`[Socket ${socket.id}] join${logPrefix}: Invalid user object or username missing. User:`, user);
@@ -18,7 +36,8 @@ function createViewerManager(viewersArray, viewersEventName, socketUserKey, logP
     viewersArray.length = 0; // Clear current array
     viewersArray.push(...otherViewers, socket[socketUserKey]); // Add others back, then the current user
 
-    io.emit(viewersEventName, viewersArray);
+    socket.join(room);
+    tellRoom(io, room, viewersEventName, () => viewersArray);
     // console.log(`[Socket ${socket.id}] User ${socket[socketUserKey].username} joined ${logPrefix}. Viewers:`, viewersArray.map(u => u.username).join(', ') || 'empty');
   };
 
@@ -33,7 +52,8 @@ function createViewerManager(viewersArray, viewersEventName, socketUserKey, logP
         viewersArray.length = 0;
         viewersArray.push(...updatedViewers);
       }
-      io.emit(viewersEventName, viewersArray);
+      socket.leave(room);
+      tellRoom(io, room, viewersEventName, () => viewersArray);
       // console.log(`[Socket ${socket.id}] leave${logPrefix}: ${viewersEventName} AFTER removal attempt:`, viewersArray.map(u => u.username).join(', ') || 'empty');
       socket[socketUserKey] = null; // Clear the user from socket instance for this room
     }
@@ -49,6 +69,7 @@ function setupSocket(server, allowedOrigins) { // the origins, as a list or a ch
     },
   });
 
+  const tellProvince = (province) => tellRoom(io, provinceRoom(province), "provinceViewers", () => ({ [province]: provinceViewers[province] || [] }));
   const mbuManager = createViewerManager(mbuViewers, "mbuViewers", "mbuUser", "MBU");
 
   io.on("connection", (socket) => {
@@ -59,6 +80,8 @@ function setupSocket(server, allowedOrigins) { // the origins, as a list or a ch
         // console.error(`[Socket ${socket.id}] joinProvince: Invalid province or user object received. Province: ${province}, User:`, user);
         return;
       }
+      // One province at a time: opening another leaves the last.
+      if (socket.province && socket.province !== province) leaveProvince();
       socket.province = province;
       socket.user = { ...user }; // Store a copy
 
@@ -68,7 +91,8 @@ function setupSocket(server, allowedOrigins) { // the origins, as a list or a ch
         (u) => u.username !== socket.user.username
       );
       provinceViewers[province].push(socket.user);
-      io.emit("provinceViewers", provinceViewers);
+      socket.join(provinceRoom(province));
+      tellProvince(province);
       // console.log(
       //   `[Socket ${socket.id}] User ${socket.user.username} joined province ${province}. Current viewers for ${province}:`,
       //   provinceViewers[province].map(u => u.username).join(', ')
@@ -94,7 +118,8 @@ function setupSocket(server, allowedOrigins) { // the origins, as a list or a ch
         } else {
             // console.log(`[Socket ${socket.id}] Did NOT find user ${usernameToRemove} in province ${province}. socket.user was:`, user);
         }
-        io.emit("provinceViewers", provinceViewers);
+        socket.leave(provinceRoom(province));
+        tellProvince(province);
         // console.log(
         //   `[Socket ${socket.id}] leaveProvince: User ${usernameToRemove} left province ${province}. Viewers for ${province}:`,
         //   (provinceViewers[province] || []).map(u => u.username).join(', ') || 'empty'

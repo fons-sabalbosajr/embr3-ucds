@@ -1,20 +1,16 @@
-import React, { useEffect, useRef, useState } from "react";
+import React, { useEffect, useState } from "react";
 import { Result, Avatar, Tooltip } from "antd";
-import { io } from "socket.io-client";
-import { SOCKET_URL } from "../../../config/api";
+import { initializeSocket } from "../../../api/socketService";
 
 const MBU = ({ currentUser }) => {
   const [mbuViewers, setMbuViewers] = useState([]);
-  const socketRef = useRef(null);
   const canViewDataHistory = currentUser?.capabilities?.canViewDataHistory === true;
 
   useEffect(() => {
     if (!currentUser?.username) return;
 
-    if (!socketRef.current) {
-      socketRef.current = io(SOCKET_URL, { withCredentials: true });
-    }
-    const socket = socketRef.current;
+    // The tab's one connection: a second, never closed, was left behind by each visit.
+    const socket = initializeSocket();
 
     const joinUserToMbu = () => {
       socket.emit("joinMbu", {
@@ -29,7 +25,6 @@ const MBU = ({ currentUser }) => {
     joinUserToMbu();
 
     const mbuViewersHandler = (updatedViewers) => {
-      console.log("[MBU.jsx] Received mbuViewers update:", updatedViewers.map(u => u.username).join(', '));
       setMbuViewers(updatedViewers);
     };
 
@@ -41,11 +36,9 @@ const MBU = ({ currentUser }) => {
     socket.on("connect", handleConnect);
 
     return () => {
-      if (socketRef.current) {
-        socketRef.current.emit("leaveMbu");
-        socketRef.current.off("mbuViewers", mbuViewersHandler);
-        socketRef.current.off("connect", handleConnect);
-      }
+      socket.emit("leaveMbu");
+      socket.off("mbuViewers", mbuViewersHandler);
+      socket.off("connect", handleConnect);
     };
   }, [currentUser]);
 

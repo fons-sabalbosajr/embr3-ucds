@@ -277,7 +277,9 @@ async function deleteUser(req, res) {
 
     const db = require('../config/db').getDb();
     const removed = {};
-    removed.sessions = (await db.collection('sessions').deleteMany({ 'session.user.userId': String(user._id) })).deletedCount;
+    // A session is kept as JSON text (connect-mongo), so it is found by its text.
+    removed.sessions = (await db.collection('sessions').deleteMany({ session: { $regex: `"userId":"${user._id}"` } })).deletedCount;
+    require('../services/sessionCache').clear();
     removed.loginStatus = (await collections.loginStatus.deleteMany({ $or: [{ userId: user._id }, { username: user.username }] })).deletedCount;
     removed.signUp = user.email ? (await collections.signUp.deleteMany({ email: user.email })).deletedCount : 0;
     removed.storagePin = (await db.collection('app-config').deleteOne({ _id: `nas-pin:${user._id}` })).deletedCount;

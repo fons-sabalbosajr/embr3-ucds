@@ -54,7 +54,6 @@ import Swal from "sweetalert2";
 import { sectionColor, sectionLabel, splitSections } from "./sectionColors";
 import AddProvinceModal from "./actions/AddProvinceModal";
 import moment from "moment"; // Import moment for date calculations
-import { io } from "socket.io-client";
 import "./province.css";
 // The shared look (ERMS's page header, cards, tables and type sizes) over the legacy styles.
 import "./ucds-modern.css";
@@ -73,7 +72,6 @@ const provincePermissionKey = (name) =>
   ({ AURORA: "aurora", BATAAN: "bataan", BULACAN: "bulacan", "NUEVA ECIJA": "nuevaEcija", PAMPANGA: "pampanga", TARLAC: "tarlac", ZAMBALES: "zambales" })[String(name || "").toUpperCase().replace(/_/g, " ")] || null;
 import { downloadMonitoringPlan, fetchErmsAnchors, fetchRawIis } from "../ucdsService";
 import { message as notify } from "../../../shared/feedback";
-import { SOCKET_URL } from "../../../config/api";
 import { getSocket, initializeSocket } from "../../../api/socketService";
 
 // Helper function to format province name for display (e.g., "Nueva_Ecija" to "Nueva Ecija")
@@ -187,7 +185,6 @@ const Province = ({ theme, currentUser }) => {
   const [filters, setFilters] = useState(EMPTY_FILTERS);
   const [filteredData, setFilteredData] = useState(originalData);
   const [progress, setProgress] = useState(0); // Progress state
-  const socketRef = useRef(null);
 
   // Named capability flags from GET /api/auth/me
   const capabilities = currentUser?.capabilities || {};
@@ -334,40 +331,6 @@ const Province = ({ theme, currentUser }) => {
       setDuplicates(duplicateECC);
     }
   }, [data]);
-
-  useEffect(() => {
-    if (!socketRef.current) {
-      socketRef.current = io(SOCKET_URL, {
-        withCredentials: true,
-      });
-    }
-    const socket = socketRef.current;
-
-    const handleConnect = () => {
-      // A Developer viewing as an officer does not show up as that officer
-      // among the province's viewers.
-      if (currentUser?.username && displayProvinceName && !currentUser?.viewAs) {
-        socket.emit("joinProvince", {
-          province: displayProvinceName,
-          user: {
-            username: currentUser.username,
-            avatar: currentUser.avatar || currentUser.avatarUrl,
-            name: currentUser.name,
-          },
-        });
-      }
-    };
-
-    if (socket.connected) {
-      // If already connected, join immediately
-      handleConnect();
-    }
-    socket.on("connect", handleConnect);
-
-    return () => {
-      socket.off("connect", handleConnect);
-    };
-  }, [currentUser, displayProvinceName]);
 
   const onRowClick = (record) => {
     const selectedIndex = selectedRowKeys.indexOf(record.sort_key);

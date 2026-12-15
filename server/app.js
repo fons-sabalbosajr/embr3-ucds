@@ -93,6 +93,8 @@ const sessionStore = MongoStore.create({
   // every poll. A session changed by the request is still saved at once.
   touchAfter: 10 * 60,
 });
+// One read for the dozen calls a screen makes at once (services/sessionCache.js).
+require("./services/sessionCache").attach(sessionStore);
 
 // A tab that carries its own session token is answered by that session, not
 // the cookie's — one sign-in per tab. See middleware/sessionToken.js.

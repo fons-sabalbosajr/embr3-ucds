@@ -1,5 +1,6 @@
 const { connectToMongo, getDb, ObjectId } = require('../config/db');
 const { badRequest, notFoundError, forbidden } = require('../shared/middleware/errorHandler');
+const shortCache = require('../shared/services/shortCache');
 
 // ---------------------------------------------------------------------------
 // User-added items in the Universe Central DB menu.
@@ -28,6 +29,12 @@ const ROOTS = ['root', 'monitoring'];
 
 const collection = () => getDb().collection(COLLECTION);
 
+// The sidebar of every page load reads these; they change a few times a month.
+// Whatever writes an item, here or in customTables, calls changed().
+const CACHE = 'ucds-menu-items:';
+const CACHE_TTL_MS = 60 * 1000;
+const changed = () => shortCache.invalidate(CACHE);
+
 async function ensureIndexes() {
   await connectToMongo();
   await collection().createIndex({ year: 1, parent: 1, order: 1 });
@@ -43,9 +50,13 @@ function publicView(doc) {
 
 /** Every item for the given years, flat, ordered — the sidebar builds the tree. */
 async function forYears(years) {
-  await connectToMongo();
   const ys = years.map(Number).filter(Number.isInteger);
   if (!ys.length) return [];
+  return shortCache.cached(`${CACHE}${ys.join(',')}`, CACHE_TTL_MS, () => readYears(ys));
+}
+
+async function readYears(ys) {
+  await connectToMongo();
   const docs = await collection().find({ year: { $in: ys } }).sort({ year: 1, order: 1, createdAt: 1 }).toArray();
   const byYear = new Map(ys.map((y) => [y, []]));
   for (const d of docs) byYear.get(d.year)?.push(publicView(d));
@@ -91,6 +102,7 @@ async function create(year, input, actor) {
     updatedBy: null,
   };
   const { insertedId } = await collection().insertOne(doc);
+  changed();
   return publicView({ ...doc, _id: insertedId });
 }
 
@@ -117,6 +129,7 @@ async function update(year, id, input, actor) {
   }
   if (Number.isInteger(input?.order)) set.order = input.order;
   await collection().updateOne({ _id: before._id }, { $set: set });
+  changed();
   return publicView({ ...before, ...set });
 }
 
@@ -164,9 +177,10 @@ async function remove(year, id, { actor = null, anyone = false } = {}) {
     }
   }
   await collection().deleteMany({ _id: { $in: ids.map((x) => new ObjectId(x)) } });
+  changed();
   // A removed table's rows go with it (required here: customTables requires this file).
   await require('./customTables').removeRowsOf(year, ids);
   return { removed: ids.length, label: root.label };
 }
 
-module.exports = { COLLECTION, KINDS, ROOTS, ensureIndexes, forYears, get, create, update, remove };
+module.exports = { changed, COLLECTION, KINDS, ROOTS, ensureIndexes, forYears, get, create, update, remove };

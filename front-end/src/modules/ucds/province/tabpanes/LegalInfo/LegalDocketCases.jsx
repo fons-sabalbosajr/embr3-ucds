@@ -5,6 +5,7 @@ import { useNavigate } from "react-router-dom";
 import axios from "axios";
 import dayjs from "dayjs";
 import { API_BASE } from "../../../../../config/api";
+import { NOV_BRIEF_NOTE } from "./LegalNovTag";
 
 const { Text } = Typography;
 
@@ -12,7 +13,8 @@ const { Text } = Typography;
 // The Legal Docket's cases on this establishment (3 Dec 2026): the cases a
 // legal user linked to it by approving the match (server
 // modules/legal/services/matchService.js). Read with the register's own
-// access; a case opens in the Legal Docket for an account that holds it.
+// access; a case opens in the Legal Docket for an account that holds it. Any
+// other account is sent only the docket number and the NOV's date.
 // ---------------------------------------------------------------------------
 
 const fetchCases = async (serial) => (await axios.get(`${API_BASE}/ucds/legal-cases`, { params: { serial }, withCredentials: true })).data;
@@ -25,7 +27,7 @@ export default function LegalDocketCases({ serial }) {
   if (!serial) return null;
   const cases = data?.cases || [];
   return (
-    <Card size="small" className="ls-docket-cases" title={<Space><AuditOutlined />Legal Docket cases</Space>} extra={<Text type="secondary" style={{ fontSize: 12 }}>Linked by the Legal Services Unit, or detected for its approval</Text>}>
+    <Card size="small" className="ls-docket-cases" title={<Space><AuditOutlined />Legal Docket cases</Space>} extra={<Text type="secondary" style={{ fontSize: 12 }}>{data && !data.canOpen ? NOV_BRIEF_NOTE : "Linked by the Legal Services Unit, or detected for its approval"}</Text>}>
       {isLoading ? (
         <Spin size="small" />
       ) : !cases.length ? (
@@ -35,7 +37,7 @@ export default function LegalDocketCases({ serial }) {
           {cases.map((c) => {
             const open = data.canOpen ? () => navigate(`/e-universe/legal/${c.year}/cases/${c.province}?open=${c.id}`) : null;
             return (
-              <div key={c.id} className="ls-docket-case">
+              <div key={c.id || c.docketNo} className="ls-docket-case">
                 <div>
                   <Tooltip title={open ? "Open the case in the Legal Docket" : "Your account does not hold the Legal Docket"}>
                     {open ? <a onClick={open} style={{ fontFamily: "ui-monospace, Consolas, monospace", fontWeight: 600 }}>{c.docketNo}</a> : <Text code>{c.docketNo}</Text>}

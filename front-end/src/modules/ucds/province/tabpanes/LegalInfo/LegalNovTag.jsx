@@ -16,11 +16,18 @@ const { Text } = Typography;
 // DENR-PAB number, the firm's monitoring IIS as the case's report, or the
 // same firm in the same town — waiting for the unit's approval.
 //
+// An account without the Legal Docket is sent only each case's docket number
+// and NOV date (the server decides: legalNov.js BRIEF_FIELDS), and the card
+// says where the rest is.
+//
 //   useLegalNov(province)   { establishments: { serial: cases }, canOpen } for a province page
 //   <LegalNovTag cases />   the NOV tag on a firm's row, its cases on hover
 // ---------------------------------------------------------------------------
 
 const day = (v) => (/^\d{4}-\d{2}-\d{2}$/.test(String(v || "")) ? dayjs(v).format("MMM D, YYYY") : v || "");
+
+/** What an account without the Legal Docket reads under a firm's NOV. */
+export const NOV_BRIEF_NOTE = "Case details are kept by the Legal Services Unit.";
 
 /** A province's firms with a case in the Legal Docket (the page's province, or "all"). */
 export function useLegalNov(province) {
@@ -47,7 +54,7 @@ export function LegalNovTag({ cases, canOpen }) {
   const content = (
     <Space direction="vertical" size={8} style={{ maxWidth: 380 }}>
       {cases.map((c) => (
-        <div key={c.id} className="ls-nov-case">
+        <div key={c.id || c.docketNo} className="ls-nov-case">
           <div>
             {canOpen ? (
               <a
@@ -69,13 +76,14 @@ export function LegalNovTag({ cases, canOpen }) {
             {[c.novIssued && `NOV ${day(c.novIssued)}`, c.pabCaseNo && `PAB ${c.pabCaseNo}`, c.tcScheduled && `TC ${day(c.tcScheduled)}`, c.orderIssued && `Order ${day(c.orderIssued)}`].filter(Boolean).join(" · ") || `Docketed ${day(c.dateDocketed)}`}
           </Text>
           {c.violations?.length > 0 && <Text type="secondary" style={{ fontSize: 12 }}>{c.violations.join(", ")}</Text>}
-          <Text type="secondary" style={{ fontSize: 11 }}>{c.basisLabel}</Text>
+          {c.basisLabel && <Text type="secondary" style={{ fontSize: 11 }}>{c.basisLabel}</Text>}
         </div>
       ))}
+      {!canOpen && <Text type="secondary" style={{ fontSize: 11 }}>{NOV_BRIEF_NOTE}</Text>}
     </Space>
   );
   return (
-    <Popover title={<Space><AuditOutlined />In the Legal Docket</Space>} content={content} trigger="hover" placement="bottomLeft">
+    <Popover title={<Space><AuditOutlined />{canOpen ? "In the Legal Docket" : "Notice of Violation"}</Space>} content={content} trigger="hover" placement="bottomLeft">
       <Tag color={linked ? "red" : "volcano"} icon={<AuditOutlined />} className="ls-nov-tag" onClick={(e) => e.stopPropagation()} onDoubleClick={(e) => e.stopPropagation()}>
         NOV{cases.length > 1 ? ` · ${cases.length}` : ""}
         {!linked ? " (detected)" : ""}

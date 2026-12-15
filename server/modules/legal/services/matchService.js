@@ -150,6 +150,7 @@ async function scan(user, year) {
   }
   let created = 0;
   for (let i = 0; i < ops.length; i += 1000) created += (await matches().bulkWrite(ops.slice(i, i + 1000), { ordered: false })).upsertedCount;
+  if (ops.length) store.changed();
   return { cases: cases.length, proposed, created, ...(await counts(year)) };
 }
 
@@ -185,6 +186,7 @@ async function decide(user, year, id, { decision, fill = true, note } = {}) {
   const stamp = { decidedAt: new Date(), decidedBy: user?.username || 'unknown', note: note ? String(note).slice(0, 300) : null };
   if (decision === 'rejected') {
     await matches().updateOne({ _id: m._id }, { $set: { status: 'rejected', ...stamp } });
+    store.changed();
     return { status: 'rejected' };
   }
   const now = await store.cases().findOne({ _id: new ObjectId(m.caseId), year });
@@ -194,6 +196,7 @@ async function decide(user, year, id, { decision, fill = true, note } = {}) {
   const res = await caseService.update(user, year, m.caseId, values, { action: 'linked', internal: { ucdsSerial: m.serial } });
   await matches().updateOne({ _id: m._id }, { $set: { status: 'approved', filled: Object.keys(values), ...stamp } });
   await matches().updateMany({ year, caseId: m.caseId, _id: { $ne: m._id }, status: 'pending' }, { $set: { status: 'superseded', ...stamp } });
+  store.changed();
   return { status: 'approved', case: res.case, filled: Object.keys(values) };
 }
 
@@ -204,6 +207,7 @@ async function unlink(user, year, caseId) {
   if (!now?.ucdsSerial) throw badRequest('This case is not linked to an establishment.', 'NOT_LINKED');
   const res = await caseService.update(user, year, caseId, {}, { action: 'unlinked', internal: { ucdsSerial: '' } });
   await matches().updateMany({ year, caseId: String(caseId), serial: now.ucdsSerial }, { $set: { status: 'rejected', decidedAt: new Date(), decidedBy: user?.username || 'unknown', note: 'Unlinked' } });
+  store.changed();
   return { case: res.case };
 }
 

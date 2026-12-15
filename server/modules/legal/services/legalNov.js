@@ -1,9 +1,10 @@
 const { getDb } = require('../../../config/db');
-const { provinceFilter } = require('../../../services/provinces');
+const { provinceFilter, PROVINCE_KEYS } = require('../../../services/provinces');
 const schema = require('./schema');
 const store = require('./store');
 const caseService = require('./caseService');
 const match = require('./matchService');
+const jsonAnswer = require('../../../shared/services/jsonAnswer');
 
 // ---------------------------------------------------------------------------
 // The Monitoring Plan's establishments with a notice of violation in the Legal
@@ -16,7 +17,15 @@ const match = require('./matchService');
 // number, the case's IIS report is one of the establishment's monitoring IIS
 // numbers, or the case names the same firm in the same town. A case linked to
 // another establishment, or a pair a legal user rejected, is never detected.
-// Read with the register's own access; nothing is written.
+// Read with the register's own access, in the account's provinces; nothing is
+// written.
+//
+// What is sent depends on who asks (15 Dec 2026). An account that holds the
+// Legal Docket is sent the case. Any other account is told only that the firm
+// has an NOV: its docket number and dates (brief, below). The status, the
+// violations, the PAB case, the conference, the order, the fine and the case
+// folder are the Legal Services Unit's, and never leave the server for anyone
+// else — hiding them on the screen would still have sent them.
 // ---------------------------------------------------------------------------
 
 const CASE_FIELDS = { year: 1, province: 1, docketNo: 1, pabCaseNo: 1, iisNo: 1, company: 1, municipality: 1, novIssued: 1, dateDocketed: 1, status: 1, tcScheduled: 1, orderIssued: 1, resolutionIssued: 1, payAmount: 1, driveUrl: 1, ucdsSerial: 1, ...Object.fromEntries(schema.VIOLATION_FIELDS.map((f) => [f.key, 1])) };
@@ -30,6 +39,11 @@ const shown = (c, basis) => {
   for (const k of ['year', 'province', 'docketNo', 'pabCaseNo', 'iisNo', 'company', 'novIssued', 'dateDocketed', 'status', 'tcScheduled', 'orderIssued', 'resolutionIssued', 'payAmount', 'driveUrl']) out[k] = rest[k] ?? '';
   return out;
 };
+
+/** The little an account without the Legal Docket is told of a case: no id, nothing of how it stands. */
+const BRIEF_FIELDS = ['year', 'docketNo', 'novIssued', 'dateDocketed', 'linked'];
+const brief = (c) => Object.fromEntries(BRIEF_FIELDS.map((k) => [k, c[k] ?? '']));
+const asSeenBy = (cases, full) => (full ? cases : cases.map(brief));
 
 /** The docket's cases indexed by what an establishment can share with them. */
 function indexCases(cases) {
@@ -73,21 +87,25 @@ async function rejectedPairs() {
 }
 
 /**
- * The province's establishments with a case in the docket: { [serial]: cases }.
- * `province`: the register's province name or the docket's key ('all' for every one).
+ * The cases of one province (or, null, of every one) and the pairs a legal
+ * user rejected, ready to look an establishment up in. Kept until the docket
+ * changes: opening a record read its whole province's cases each time.
  */
-async function forProvince(year, province) {
-  await store.ready();
-  const key = province === 'all' ? null : match.provinceKeyOf(province) || (schema.PROVINCE_KEYS.includes(province) ? province : null);
-  if (province !== 'all' && !key) return {};
-  const reg = await caseService.registerFor(year);
-  const scope = key ? provinceFilter([key]) : null;
-  const [rows, cases, rejected] = await Promise.all([
-    reg.find({ ...(scope || {}), sort_key: { $nin: [null, ''] } }, { projection: REGISTER_FIELDS }).toArray(),
-    store.cases().find(key ? { province: key } : {}, { projection: CASE_FIELDS }).toArray(),
-    rejectedPairs(),
+const docketIndex = (key) =>
+  store.cached(`${store.CACHE}nov-index:${key || 'all'}`, async () => {
+    const [cases, rejected] = await Promise.all([store.cases().find(key ? { province: key } : {}, { projection: CASE_FIELDS }).toArray(), rejectedPairs()]);
+    return { idx: indexCases(cases), rejected };
+  });
+
+/**
+ * The provinces' establishments with a case in the docket: { [serial]: cases }.
+ * `keys`: the provinces to read, every one when it holds them all.
+ */
+async function forProvinces(reg, keys) {
+  const [rows, { idx, rejected }] = await Promise.all([
+    reg.find({ ...(provinceFilter(keys) || {}), sort_key: { $nin: [null, ''] } }, { projection: REGISTER_FIELDS }).toArray(),
+    docketIndex(keys.length === 1 ? keys[0] : null),
   ]);
-  const idx = indexCases(cases);
   const out = {};
   for (const r of rows) {
     const list = casesFor(r, idx, rejected);
@@ -96,15 +114,39 @@ async function forProvince(year, province) {
   return out;
 }
 
-/** One establishment's cases (its Legal tab): linked and detected. */
-async function forEstablishment(year, serial) {
+/**
+ * A province page's answer, as it is sent: { establishments, canOpen }.
+ * `province`: the register's province name or the docket's key ('all' for every
+ * one); `allowed`: the provinces the account may see; `full`: it holds the
+ * Legal Docket. Worked out once for everyone who sees the same.
+ */
+async function provinceAnswer(year, province, { allowed = PROVINCE_KEYS, full = false } = {}) {
   await store.ready();
+  const one = province === 'all' ? null : match.provinceKeyOf(province) || (schema.PROVINCE_KEYS.includes(province) ? province : null);
+  const keys = PROVINCE_KEYS.filter((k) => allowed.includes(k) && (province === 'all' || k === one));
+  if (!keys.length) return jsonAnswer.pack({ establishments: {}, canOpen: full });
   const reg = await caseService.registerFor(year);
-  const r = await reg.findOne({ sort_key: String(serial || '') }, { projection: REGISTER_FIELDS });
-  if (!r) return (await match.casesOfEstablishment(serial)).map((c) => ({ ...c, basis: 'linked', basisLabel: BASIS_LABEL.linked, linked: true }));
-  const key = match.provinceKeyOf(r.province);
-  const [cases, rejected] = await Promise.all([store.cases().find(key ? { province: key } : {}, { projection: CASE_FIELDS }).toArray(), rejectedPairs()]);
-  return casesFor(r, indexCases(cases), rejected);
+  const answers = await store.cached(`${store.NOV_CACHE}${reg.collectionName}:${keys.join(',')}`, async () => {
+    const found = await forProvinces(reg, keys);
+    const seen = (f) => jsonAnswer.pack({ establishments: Object.fromEntries(Object.entries(found).map(([serial, cases]) => [serial, asSeenBy(cases, f)])), canOpen: f });
+    return { full: await seen(true), brief: await seen(false) };
+  });
+  return full ? answers.full : answers.brief;
 }
 
-module.exports = { forProvince, forEstablishment, BASIS_LABEL, indexCases, casesFor };
+/** One establishment's cases (its Legal tab), linked and detected, as the account may see them. */
+async function forEstablishment(year, serial, { allowed = PROVINCE_KEYS, full = false } = {}) {
+  await store.ready();
+  const reg = await caseService.registerFor(year);
+  const scope = provinceFilter(allowed);
+  const r = await reg.findOne({ ...(scope || {}), sort_key: String(serial || '') }, { projection: REGISTER_FIELDS });
+  if (!r) {
+    // Not in this year's register: its linked cases, to an account that sees every province.
+    if (scope) return [];
+    return asSeenBy((await match.casesOfEstablishment(serial)).map((c) => ({ ...c, basis: 'linked', basisLabel: BASIS_LABEL.linked, linked: true })), full);
+  }
+  const { idx, rejected } = await docketIndex(match.provinceKeyOf(r.province));
+  return asSeenBy(casesFor(r, idx, rejected), full);
+}
+
+module.exports = { provinceAnswer, forEstablishment, brief, BRIEF_FIELDS, BASIS_LABEL, indexCases, casesFor };

@@ -422,7 +422,7 @@ async function me(req, res) {
       // Storage containers the Developer has shared with this account, by key
       // and label. Read from the account now, so a designation made a moment
       // ago is already here.
-      storageContainers: await storageAccess.grantedContainers(u),
+      storageContainers: await storageAccess.grantedContainers(u, account),
       provinceAccess: userProvinceAccess(u),
       provinces: userProvinceKeys(u),
       assignedYears: u.assignedYears || [],

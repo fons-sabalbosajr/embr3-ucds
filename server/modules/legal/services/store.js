@@ -1,5 +1,6 @@
 const { connectToMongo, getDb } = require('../../../config/db');
 const { badRequest, notFoundError } = require('../../../shared/middleware/errorHandler');
+const shortCache = require('../../../shared/services/shortCache');
 const schema = require('./schema');
 
 // ---------------------------------------------------------------------------
@@ -27,6 +28,22 @@ const CHECKS = 'legal-checks';
 const cases = () => getDb().collection(CASES);
 const log = () => getDb().collection(LOG);
 const years = () => getDb().collection(YEARS);
+
+// Answers worked out from the docket are kept for a while (shortCache): the
+// tables and the dashboard read every case of the year, and the Monitoring
+// Plan's NOV tags a whole province. Every write to the docket, its matches or
+// its settings calls changed(), so nobody is shown what an edit replaced.
+const CACHE = 'legal:docket:';
+// Starts as the register's own answers do (ucdsController REGISTER_CACHE), so
+// an edit to the register clears it as well.
+const NOV_CACHE = 'ucds:register-nov:';
+const CACHE_TTL_MS = 2 * 60 * 1000;
+const CACHE_STALE_MS = 30 * 60 * 1000;
+const cached = (key, compute) => shortCache.cached(key, CACHE_TTL_MS, compute, { staleMs: CACHE_STALE_MS });
+function changed() {
+  shortCache.invalidate(CACHE);
+  shortCache.invalidate(NOV_CACHE);
+}
 
 let indexed = false;
 async function ready() {
@@ -63,6 +80,7 @@ async function addYear(year, actor) {
   if (!Number.isInteger(y) || y < 2000 || y > new Date().getFullYear() + 2) throw badRequest('Give a year from 2000 to two years ahead.', 'YEAR_INVALID');
   await ready();
   await years().updateOne({ year: y }, { $setOnInsert: { year: y, createdAt: new Date(), createdBy: actor?.username || 'unknown' } }, { upsert: true });
+  changed();
   return listYears();
 }
 
@@ -170,6 +188,7 @@ async function saveSettings(input, actor) {
     updatedBy: actor?.username || 'unknown',
   };
   await getDb().collection(SETTINGS).updateOne({ _id: 'settings' }, { $set: doc }, { upsert: true });
+  changed();
   return readSettings();
 }
 
@@ -251,10 +270,25 @@ function normalize(field, v) {
 }
 
 /** Working days from the day after `day` to `today`, inclusive (the workbook's NETWORKDAYS), without the holidays. */
-function workingDaysSince(day, today = new Date(), holidays = []) {
-  const from = toDay(day);
-  if (!from) return null;
+const workingDaysSince = (day, today = new Date(), holidays = []) => workingDayCounter(today, holidays)(day);
+
+/**
+ * The same for many cases at once: a year's 6,000 cases were docketed on some
+ * 250 days, and each day is counted once. Counting it for every case held the
+ * server's one thread for 0.4 s on each read of the docket.
+ */
+function workingDayCounter(today = new Date(), holidays = []) {
   const off = new Set(holidays);
+  const counted = new Map();
+  return (day) => {
+    const from = toDay(day);
+    if (!from) return null;
+    if (!counted.has(from)) counted.set(from, countWorkingDays(from, today, off));
+    return counted.get(from);
+  };
+}
+
+function countWorkingDays(from, today, off) {
   const d = new Date(`${from}T00:00:00Z`);
   const end = Date.UTC(today.getFullYear(), today.getMonth(), today.getDate());
   let n = 0;
@@ -281,5 +315,6 @@ module.exports = {
   cases, log, years, ready,
   listYears, addYear, yearOf,
   readSettings, saveSettings, choicesOf, holidaysFor, tableOf,
-  toDay, toTime, normalize, workingDaysSince, amountsIn, cleanText,
+  CACHE, NOV_CACHE, cached, changed,
+  toDay, toTime, normalize, workingDaysSince, workingDayCounter, amountsIn, cleanText,
 };

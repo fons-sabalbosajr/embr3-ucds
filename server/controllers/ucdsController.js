@@ -5,6 +5,7 @@ const { PROVINCES, provinceScoped, requestAllowsProvince, provinceFilter: provin
 const { canAccessAllYears } = require('../services/authorization');
 const { principalOf } = require('../middleware/auth');
 const shortCache = require('../shared/services/shortCache');
+const jsonAnswer = require('../shared/services/jsonAnswer');
 const healthcareList = require('../modules/ucds/services/healthcare');
 const { unitOf, groupOfUnit } = require('../services/progressTracker/analyze');
 
@@ -142,10 +143,12 @@ async function computeRegisterChecks(req) {
   return { fields: REGISTER_CHECKS.map(([, label]) => label), records, issueCount };
 }
 
+const registerChecks = (req) =>
+  shortCache.cached(registerScopeKey(req), 5 * 60 * 1000, async () => jsonAnswer.pack(await computeRegisterChecks(req)), { staleMs: REGISTER_STALE_MS });
+
 async function checkData(req, res) {
   try {
-    const result = await shortCache.cached(registerScopeKey(req), 5 * 60 * 1000, () => computeRegisterChecks(req), { staleMs: REGISTER_STALE_MS });
-    return res.json(result);
+    return await jsonAnswer.send(req, res, await registerChecks(req));
   } catch (error) {
     console.error('Error fetching or validating data:', error);
     return res.status(500).json({ error: 'Error occurred while validating data. Please try again later.' });
@@ -488,14 +491,15 @@ const REGISTER_LIST_TTL = 2 * 60 * 1000;
 
 async function getMonitoredDates(req, res) {
   try {
-    const monitoredDates = await shortCache.cached(registerScopeKey(req, `${REGISTER_CACHE}monitored:`), REGISTER_LIST_TTL, async () => {
+    const answer = await shortCache.cached(registerScopeKey(req, `${REGISTER_CACHE}monitored:`), REGISTER_LIST_TTL, async () => {
       await connectToMongo();
-      return ucdsFor(req)
+      const monitoredDates = await ucdsFor(req)
         .find({ title: { $exists: true, $ne: '' }, date_monitored: { $exists: true, $ne: '' } })
         .project({ title: 1, date_monitored: 1 })
         .toArray();
-    });
-    return res.status(200).json({ monitoredDates });
+      return jsonAnswer.pack({ monitoredDates });
+    }, { staleMs: REGISTER_STALE_MS });
+    return await jsonAnswer.send(req, res, answer);
   } catch (error) {
     console.error('Error fetching monitored dates:', error);
     return res.status(500).json({ error: 'An error occurred while fetching monitored dates.' });
@@ -511,18 +515,19 @@ const NOTICE_FIELDS = [
 
 async function getDailyNotices(req, res) {
   try {
-    const notices = await shortCache.cached(registerScopeKey(req, `${REGISTER_CACHE}notices:`), REGISTER_LIST_TTL, async () => {
+    const answer = await shortCache.cached(registerScopeKey(req, `${REGISTER_CACHE}notices:`), REGISTER_LIST_TTL, async () => {
       await connectToMongo();
       const rawNotices = await ucdsFor(req)
         .find({ date_monitored: { $exists: true, $ne: '' } })
         .project(Object.fromEntries(NOTICE_FIELDS.map((f) => [f, 1])))
         .toArray();
-      return rawNotices.map((doc) => ({
+      const notices = rawNotices.map((doc) => ({
         _id: doc._id,
         ...Object.fromEntries(NOTICE_FIELDS.map((f) => [f, doc[f] || ''])),
       }));
-    });
-    return res.json({ notices });
+      return jsonAnswer.pack({ notices });
+    }, { staleMs: REGISTER_STALE_MS });
+    return await jsonAnswer.send(req, res, answer);
   } catch (error) {
     console.error('Error fetching daily notices:', error);
     return res.status(500).json({ error: 'An error occurred while fetching daily notices.' });
@@ -812,7 +817,7 @@ const provinceBody = (req, province, healthcare) =>
       .find(healthcare ? healthcareList.healthcareFilter() : healthcareList.provinceFilter(req, new RegExp(`^${province}$`, 'i')), { projection: PROVINCE_PROJECTION })
       .toArray();
     provinceData.sort((a, b) => (a.id_no || 0) - (b.id_no || 0));
-    return Buffer.from(JSON.stringify(provinceData.map((doc) => ({
+    return jsonAnswer.pack(provinceData.map((doc) => ({
       id_no: doc.id_no,
       sort_key: doc.sort_key || '',
       helper_column: doc.helper_column || '',
@@ -892,7 +897,7 @@ const provinceBody = (req, province, healthcare) =>
       order_status: doc.order_status || '',
       color: doc.color || '',
       ...templateOnly(doc),
-    }))));
+    })));
     },
     { staleMs: REGISTER_STALE_MS }
   );
@@ -928,14 +933,13 @@ async function getProvinceData(req, res) {
     // A browser keeps its copy and asks each time whether it is still right
     // (no-cache is "check first", not "do not keep"): unchanged, the answer is
     // a 304 with no body rather than the province again.
-    res.set('Cache-Control', 'private, no-cache');
-    // Kept as the JSON it is sent as: a fraction of the memory the rows take,
-    // and not written out afresh (a tenth of a second of Node's one thread) for
+    // Kept as it is sent, compressed (jsonAnswer): a fraction of the memory the
+    // rows take, and not written out afresh (a tenth of a second of Node's one thread) for
     // each person. Past the two minutes it still answers, and is read again
     // behind that: a province was seconds over the link, tens of them at worst.
     const body = await provinceBody(req, province, healthcare);
-    if (body.length <= 2) return res.status(404).json({ message: `No data found for ${province}.` });
-    return res.status(200).type('application/json').send(body);
+    if (body.bytes <= 2) return res.status(404).json({ message: `No data found for ${province}.` });
+    return await jsonAnswer.send(req, res, body);
   } catch (error) {
     console.error('Error retrieving data:', error);
     return res.status(500).json({ error: 'Failed to retrieve data. Please try again later.' });
@@ -1089,7 +1093,7 @@ async function warmRegisterCaches({ provinces = false } = {}) {
     if (!(await yearService.isSelectableYear(container.year))) continue;
     const req = { activeYear: container.year, yearContainer: container, provinceFilter: provinceFilterOf(authorizedProvinces({ permission: 'developer' }, container)) };
     await sharedDashboardStats(req, '');
-    await shortCache.cached(registerScopeKey(req), 5 * 60 * 1000, () => computeRegisterChecks(req), { staleMs: REGISTER_STALE_MS });
+    await registerChecks(req);
     await registerDuplicates(req);
     await sharedPermits(req, [], {});
     await reports.notInErms(ucdsFor(req), { cacheKey: reports.scopeKeyOf(req) });

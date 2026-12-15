@@ -52,9 +52,9 @@ async function freshPrincipal(user) {
   };
 }
 
-/** Containers this user may open right now. */
-async function grantedContainers(user) {
-  const account = (await accountOf(user)) || user;
+/** Containers this user may open right now. `known`: the account, when the caller has just read it. */
+async function grantedContainers(user, known = null) {
+  const account = known || (await accountOf(user)) || user;
   const enabled = enabledContainers();
   const keys = nasContainersOf(account, enabled.map((c) => c.key));
   return enabled.filter((c) => keys.includes(c.key));

@@ -31,6 +31,11 @@ const COLLECTION = 'ucds-data-references';
 const DATA_DIR = process.env.UCDS_DATA_DIR || path.join(__dirname, '..', '..', '..', '..', 'data');
 const REFERENCE_DIR = '1_DATA_CENTER_REFERENCE';
 const CACHE = 'ucds:refs:';
+// The Legal Docket's days processed skip these holidays (modules/legal store.holidaysFor).
+function referencesChanged() {
+  shortCache.invalidate(CACHE);
+  shortCache.invalidate('legal:docket:');
+}
 
 const KINDS = ['regular', 'special', 'working', 'local', 'suspension'];
 const DEFAULT_DAY_COUNT = Object.freeze({
@@ -296,7 +301,7 @@ async function importInto(year, { buffer, file, files, kind }, actor) {
     { $set: { year, source, holidays, lists, updatedAt: new Date(), updatedBy: actor || null }, $setOnInsert: { dayCount: { ...DEFAULT_DAY_COUNT } } },
     { upsert: true }
   );
-  shortCache.invalidate(CACHE);
+  referencesChanged();
   const skipped = dedupe((read.holidays || []).filter((h) => !h.date.startsWith(prefix)).map((h) => ({ ...h, id: holidayId(h) }))).length;
   return { references: await forYear(year), skipped: { holidays: skipped, years: otherYears } };
 }
@@ -340,7 +345,7 @@ async function save(year, { holidays, dayCount }, actor) {
   if (holidays !== undefined) set.holidays = cleanHolidays(holidays);
   if (dayCount !== undefined) set.dayCount = cleanDayCount(dayCount);
   await (await col()).updateOne({ _id: idOf(year) }, { $set: set, $setOnInsert: { source: { kind: 'manual' }, lists: blankDoc(year).lists } }, { upsert: true });
-  shortCache.invalidate(CACHE);
+  referencesChanged();
   return forYear(year);
 }
 

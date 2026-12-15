@@ -182,6 +182,26 @@ describe('the Monitoring Plan\'s firms with an NOV in the docket (3 Dec 2026)', 
   });
 });
 
+describe('what an account without the Legal Docket is told of an NOV (15 Dec 2026)', () => {
+  const nov = require('../modules/legal/services/legalNov');
+
+  it('is the docket number and the dates, and nothing of the case', () => {
+    const [c] = nov.casesFor({ sort_key: 'BU-1' }, nov.indexCases([{ _id: 'c1', year: 2026, docketNo: 'EMBR3-2026-BU-12', company: 'Alpha', ucdsSerial: 'BU-1', novIssued: '2026-02-01', dateDocketed: '2026-02-03', status: 'For PAB', pabCaseNo: '03-00001-26-W', vPd1586: 'No ECC', payAmount: '10,000', driveUrl: 'https://drive.google.com/x', tcScheduled: '2026-03-01' }]), new Set());
+    expect(c.status).toBe('For PAB');
+    expect(nov.brief(c)).toEqual({ year: 2026, docketNo: 'EMBR3-2026-BU-12', novIssued: '2026-02-01', dateDocketed: '2026-02-03', linked: true });
+  });
+});
+
+describe('the days processed, counted for a whole docket', () => {
+  it('are the same as counted one case at a time', () => {
+    const today = new Date(2026, 11, 15);
+    const holidays = ['2026-12-08', '2026-11-30'];
+    const many = store.workingDayCounter(today, holidays);
+    for (const day of ['2026-01-05', '2026-12-07', '2026-12-14', '2026-12-15', '', 'not a day', '2026-01-05']) expect(many(day)).toBe(store.workingDaysSince(day, today, holidays));
+    expect(many('2026-12-07')).toBe(5);
+  });
+});
+
 describe('the Legal Docket and ERMS Legal, connected by the docket number (3 Dec 2026)', () => {
   const { docketMatch } = require('../modules/legal/services/ermsLink');
   it('matches the whole number, whatever its case or spaces, and never a longer one', () => {

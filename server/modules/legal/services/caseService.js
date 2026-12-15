@@ -4,6 +4,7 @@ const docketService = require('../../erms/services/docketService');
 const yearService = require('../../../services/yearService');
 const schema = require('./schema');
 const store = require('./store');
+const jsonAnswer = require('../../../shared/services/jsonAnswer');
 
 // ---------------------------------------------------------------------------
 // The Legal Docket's cases (3 Dec 2026): read a year's docket, open a case
@@ -20,10 +21,10 @@ const DATA_FIELDS = schema.FIELDS.filter((f) => f.type !== 'computed').map((f) =
 const PROJECTION = Object.fromEntries(['year', 'province', 'seq', 'createdAt', 'createdBy', 'updatedAt', 'updatedBy', 'source', ...DATA_FIELDS].map((k) => [k, 1]));
 
 /** A case as the screens get it: its id, and the days processed worked out for today. */
-function shown(doc, settings) {
+function shown(doc, settings, daysSince = store.workingDayCounter(new Date(), settings?.holidays || [])) {
   if (!doc) return null;
   const { _id, ...rest } = doc;
-  return { id: String(_id), ...rest, daysProcessed: store.workingDaysSince(doc.dateDocketed, new Date(), settings?.holidays || []) };
+  return { id: String(_id), ...rest, daysProcessed: daysSince(doc.dateDocketed) };
 }
 
 /** The settings, their holidays joined by the ones Data References keeps (store.holidaysFor). */
@@ -41,7 +42,18 @@ async function list(year, { province } = {}) {
     filter.province = province;
   }
   const docs = await store.cases().find(filter, { projection: PROJECTION }).sort({ province: 1, seq: 1, docketNo: 1 }).toArray();
-  return docs.map((d) => shown(d, settings));
+  const daysSince = store.workingDayCounter(new Date(), settings.holidays);
+  return docs.map((d) => shown(d, settings, daysSince));
+}
+
+/**
+ * A docket as its page is sent it ({ cases }), made ready once for everyone
+ * (jsonAnswer): 6 MB for all of 2026. Kept by the day, as the days processed are.
+ */
+async function listAnswer(year, { province } = {}) {
+  const key = province && province !== 'all' ? province : 'all';
+  if (key !== 'all' && !schema.PROVINCE_KEYS.includes(key)) throw badRequest('No such province.', 'PROVINCE_INVALID');
+  return store.cached(`${store.CACHE}cases:${year}:${key}:${store.toDay(new Date())}`, async () => jsonAnswer.pack({ cases: await list(year, { province: key }) }));
 }
 
 async function get(year, id) {
@@ -102,6 +114,7 @@ async function create(user, year, { province, values } = {}) {
   };
   const { insertedId } = await store.cases().insertOne(doc);
   await writeLog({ year, caseId: String(insertedId), docketNo: doc.docketNo, province, by: doc.createdBy, action: 'created', changes: [] });
+  store.changed();
   return shown({ ...doc, _id: insertedId }, settings);
 }
 
@@ -125,6 +138,7 @@ async function update(user, year, id, values, { action = 'updated', internal = n
   Object.assign(set, { updatedAt: new Date(), updatedBy: user?.username || 'unknown' });
   await store.cases().updateOne({ _id: before._id }, { $set: set });
   await writeLog({ year, caseId: String(before._id), docketNo: before.docketNo, province: before.province, by: set.updatedBy, action, changes });
+  store.changed();
   return { case: shown({ ...before, ...set }, settings), changed: changes.length };
 }
 
@@ -137,6 +151,7 @@ async function remove(user, year, id) {
   await store.cases().deleteOne({ _id: before._id });
   const { _id, ...kept } = before;
   await writeLog({ year, caseId: String(before._id), docketNo: before.docketNo, province: before.province, by: user?.username || 'unknown', action: 'deleted', changes: [], snapshot: kept });
+  store.changed();
   return { removed: before.docketNo };
 }
 
@@ -225,4 +240,4 @@ function assertCanEdit(user, hasLegalAccess) {
   if (!hasLegalAccess(user, 'edit')) throw forbidden('Your account may read the Legal Docket but not change it.', 'LEGAL_READ_ONLY');
 }
 
-module.exports = { DATA_FIELDS, list, get, create, update, remove, history, activity, suggest, nextDocket, assertCanEdit, writeLog, registerFor };
+module.exports = { DATA_FIELDS, list, listAnswer, get, create, update, remove, history, activity, suggest, nextDocket, assertCanEdit, writeLog, registerFor };

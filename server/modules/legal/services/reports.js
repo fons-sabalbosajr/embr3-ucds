@@ -150,6 +150,7 @@ async function dashboard(year) {
   let linked = 0;
   const tcToday = [];
   const tcAhead = [];
+  const daysSince = store.workingDayCounter(new Date(), holidays);
   for (const d of docs) {
     const p = P[d.province];
     if (!p) continue;
@@ -169,7 +170,7 @@ async function dashboard(year) {
       p.fines += sum;
     }
     if (d.ucdsSerial) linked += 1;
-    const days = store.workingDaysSince(d.dateDocketed, new Date(), holidays);
+    const days = daysSince(d.dateDocketed);
     if (!closed && days != null && days > settings.staleDays && !d.status && !d.tcScheduled && !d.orderIssued) stale += 1;
     const row = { id: String(d._id), docketNo: d.docketNo, province: d.province, company: d.company || '', tcScheduled: d.tcScheduled, tcTime: d.tcTime || '', tcPresiding: d.tcPresiding || '', tcActual: d.tcActual || '', driveUrl: d.driveUrl || '' };
     if (d.tcScheduled === today) tcToday.push(row);
@@ -216,4 +217,14 @@ async function dashboard(year) {
   };
 }
 
-module.exports = { summary, tcSchedule, dashboard };
+// Each reads every case of the year, and is the same for every legal user: once
+// for all of them, until the docket changes (store.changed) or the day does.
+const today = () => store.toDay(new Date());
+const tcKey = ({ from, to, province } = {}) => !from && !to && !province;
+
+module.exports = {
+  summary: (year) => store.cached(`${store.CACHE}summary:${year}`, () => summary(year)),
+  dashboard: (year) => store.cached(`${store.CACHE}dashboard:${year}:${today()}`, () => dashboard(year)),
+  // The whole year's calendar; a date range or a province is a small read of its own.
+  tcSchedule: (year, query) => (tcKey(query) ? store.cached(`${store.CACHE}tc:${year}`, () => tcSchedule(year)) : tcSchedule(year, query)),
+};

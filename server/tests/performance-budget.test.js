@@ -231,6 +231,85 @@ describe('a province', () => {
   });
 });
 
+describe('answers sent to many people', () => {
+  it('are made ready once: the notices are a 304 to a browser that has them', async () => {
+    const agent = await signIn(DEVELOPER);
+    shortCache.invalidate('ucds:register-');
+    for (const url of ['/api/daily_notices', '/api/monitored_dates']) {
+      const first = await agent.get(url);
+      expect(first.status).toBe(200);
+      expect(first.headers['content-encoding']).toBe('gzip');
+      expect(await registerReads(async () => expect((await agent.get(url).set('If-None-Match', first.headers.etag)).status).toBe(304))).toBe(0);
+    }
+  });
+
+  it('can still be read by a client that does not take gzip', async () => {
+    const agent = await signIn(DEVELOPER);
+    const res = await agent.get('/api/daily_notices').set('Accept-Encoding', 'identity');
+    expect(res.headers['content-encoding']).toBeUndefined();
+    expect(Array.isArray(res.body.notices)).toBe(true);
+  });
+});
+
+describe('the session every request reads', () => {
+  /** How many times `fn` reads a session from the database. */
+  const sessionReads = async (fn) => {
+    let reads = 0;
+    const original = Collection.prototype.findOne;
+    const spy = vi.spyOn(Collection.prototype, 'findOne').mockImplementation(function (...args) {
+      if (this.collectionName === 'sessions') reads += 1;
+      return original.apply(this, args);
+    });
+    try {
+      await fn();
+    } finally {
+      spy.mockRestore();
+    }
+    return reads;
+  };
+
+  it('is read once for the dozen calls a screen makes', async () => {
+    const agent = await signIn(DEVELOPER);
+    expect(await sessionReads(() => Promise.all(Array.from({ length: 12 }, () => agent.get('/auth-check'))))).toBeLessThanOrEqual(1);
+  });
+
+  it('is read again once it changes: the year chosen holds on the next call, and a sign-out ends it', async () => {
+    const agent = await signIn(DEVELOPER);
+    await agent.get('/auth-check');
+    await agent.post('/api/years/select').send({ year: OTHER_YEAR });
+    expect((await agent.get('/api/auth/me')).body.activeYear).toBe(OTHER_YEAR);
+    // Kept by a copied cookie, as another tab would hold it.
+    const { body } = await agent.get('/api/auth/me');
+    const asTab = () => request(app).get('/api/auth/me').set('X-Session-Token', body.sessionToken);
+    expect((await asTab()).status).toBe(200);
+    await agent.post('/logout');
+    expect((await asTab()).status).toBe(401);
+  });
+
+  it('ends when the account is deleted, on its next call', async () => {
+    const GONE = '__test_perf_gone';
+    await collections.users.deleteMany({ username: GONE });
+    const { insertedId } = await collections.users.insertOne({ username: GONE, name: GONE, email: `${GONE}@test.local`, division: 'TEST', status: 'offline', permission: 'planning', domains: ['ucds'], assignedYears: [2025], password: await bcrypt.hash(PASSWORD, 4), bataan: 'view' });
+    const gone = await signIn(GONE);
+    expect((await gone.get('/auth-check')).status).toBe(200);
+    const res = await (await signIn(DEVELOPER)).delete(`/api/users/${insertedId}`);
+    expect(res.status).toBe(200);
+    expect(res.body.removed.sessions).toBeGreaterThan(0);
+    expect((await gone.get('/auth-check')).status).toBe(401);
+  });
+
+  it('gives each request a copy of its own', async () => {
+    const { attach } = require('../services/sessionCache.js');
+    const store = attach({ get: (sid, cb) => cb(null, { user: { name: 'A' }, lastModified: new Date() }), set() {}, destroy() {}, touch() {}, options: { touchAfter: 600 } });
+    const get = () => new Promise((resolve) => store.get(`__test_${process.pid}`, (_, s) => resolve(s)));
+    const one = await get();
+    one.user.name = 'changed';
+    const two = await get();
+    expect(two.user.name).toBe('A');
+    expect(two.lastModified).toBeInstanceOf(Date);
+  });
+});
+
 describe('VERA checking the register', () => {
   const col = () => getDb().collection(REGISTER);
 
