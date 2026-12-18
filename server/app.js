@@ -13,7 +13,7 @@ require("./config/dns").configureDns();
 // a scan, counted into one line a minute (shared/services/pdfWarnings).
 require("./shared/services/pdfWarnings").install();
 
-const MongoStore = require("connect-mongo");
+const { MongoStore } = require("connect-mongo");
 const { client, DB_NAME } = require("./config/db");
 
 const authRoutes = require("./routes/authRoutes");
