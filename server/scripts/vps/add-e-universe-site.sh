@@ -92,7 +92,7 @@ DNS_IPS="$( { curl -fsS --max-time 10 -H 'accept: application/dns-json' \
 if [[ -z "$DNS_IPS" ]]; then
   DNS_IPS="$( { getent ahostsv4 "$SITE" || true; } | awk '{print $1}' | sort -u | tr '\n' ' ')"
 fi
-[[ -n "$DNS_IPS" ]] || die "$SITE does not resolve yet. In Cloudflare: DNS > Add record > A, name e-universe, IPv4 72.61.125.232, Proxy status DNS only. Then run again."
+[[ -n "$DNS_IPS" ]] || die "$SITE does not resolve yet. In Cloudflare: DNS > Add record > A, name e-universe, IPv4 this VPS's public address (one of:$MY_IPS), Proxy status DNS only. Then run again."
 MATCH=""
 for ip in $DNS_IPS; do
   if [[ "$MY_IPS" == *" $ip "* ]]; then MATCH="$ip"; fi

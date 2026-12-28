@@ -140,8 +140,8 @@ In GitHub, open the repository's **Settings**:
 | Where | Name | Value |
 |---|---|---|
 | Environments → New environment `production` → Environment secrets | `VPS_SSH_KEY` | the whole key block, `BEGIN` and `END` lines included |
-| same | `VPS_KNOWN_HOSTS` | the `72.61.125.232 ssh-ed25519 …` line |
-| same environment → **Environment variables** | `VPS_HOST` | `72.61.125.232` |
+| same | `VPS_KNOWN_HOSTS` | the `<VPS IP> ssh-ed25519 …` line (`ssh-keyscan` on the VPS prints it) |
+| same environment → **Environment variables** | `VPS_HOST` | the VPS's public IP address (Hostinger panel) |
 
 From then on every version tag deploys. Optional, on the
 `production` environment: **Deployment tags** `v*` only, and **Required

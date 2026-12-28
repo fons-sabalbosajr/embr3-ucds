@@ -140,7 +140,7 @@ jobs:
         env:
           VPS_HOST: ${{ vars.VPS_HOST }}
         run: |
-          test -n "$VPS_HOST" || { echo "::error::Set the VPS_HOST variable (72.61.125.232) on the production environment: Settings > Environments > production > Environment variables."; exit 1; }
+          test -n "$VPS_HOST" || { echo "::error::Set the VPS_HOST variable (the VPS's public IP address) on the production environment: Settings > Environments > production > Environment variables."; exit 1; }
           # The key only runs eu-web-receive on the VPS; "build <tag>" is the
           # whole request. The VPS fetches the tag from GitHub itself.
           ssh -i ~/.ssh/eu_deploy -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes \
