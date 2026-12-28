@@ -5,7 +5,7 @@ machine that runs E-Universe around the clock, published at
 **https://embr3-onlinesystems.cloud/e-universe**.
 
 ```
-staff anywhere ──HTTPS──▶ VPS nginx (72.61.125.232) ──Tailscale──▶ this server ──LAN──▶ NAS
+staff anywhere ──HTTPS──▶ VPS nginx (public IP) ──Tailscale──▶ this server ──LAN──▶ NAS
                           server/scripts/vps/                       UCDS API :8081
                                                                     UCDS Web :5173
 ```
