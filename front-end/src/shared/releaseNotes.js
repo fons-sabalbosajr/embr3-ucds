@@ -12,6 +12,17 @@
 
 export const RELEASE_NOTES = [
   {
+    version: "v1.2.7",
+    date: "2026-12-30",
+    icon: "legal",
+    title: "Security updates",
+    subtitle: "E-Universe's web libraries were updated to close known security flaws. Nothing changes in how you use it.",
+    details: [
+      "The libraries that send requests to the server and clean up text before it is shown were updated to their patched versions.",
+      "Pages, records and reports work the same as before.",
+    ],
+  },
+  {
     version: "v1.2.6",
     date: "2026-12-15",
     icon: "rocket",
