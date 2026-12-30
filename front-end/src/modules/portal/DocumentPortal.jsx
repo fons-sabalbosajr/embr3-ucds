@@ -43,6 +43,8 @@ import { countdown, roughly, useNow, when } from "./time";
 import statusTag from "./statusTag";
 import SecureViewer from "./SecureViewer";
 import ComingSoon from "./ComingSoon";
+import PortalUnavailable from "./PortalUnavailable";
+import { checkServer, looksUnreachable, useServerStatus } from "../../shared/serverStatus";
 import "./portal.css";
 
 const { Title, Text, Paragraph } = Typography;
@@ -1155,6 +1157,8 @@ function PortalRoom({ launch }) {
   const [viewing, setViewing] = useState(false);
   const [chatOpen, setChatOpen] = useState(false);
   const { data: room, isLoading, error } = useQuery({ queryKey: ["portal", "room"], queryFn: fetchRoom, refetchInterval: 30000 });
+  // The server stopped answering after the page loaded (shared/serverStatus).
+  const serverDown = useServerStatus().down;
   const mine = room?.mine || null;
   useLiveRoom(mine?.id || null);
 
@@ -1186,7 +1190,17 @@ function PortalRoom({ launch }) {
       <TopBar themeRef={tourRefs.theme} onTour={() => setTourOpen(true)} />
       <main className="portal">
         <Header room={room} now={now} />
-        {error && <Alert type="error" showIcon message={describeError(error, "The Document Portal could not be loaded. Check your connection and try again.")} style={{ marginBottom: 16 }} />}
+        {serverDown ? (
+          <Alert
+            type="error"
+            showIcon
+            message="The Document Portal cannot reach its server right now"
+            description="This is usually a power or internet interruption at the office. What you see here may be out of date, and nothing you send will go through until it is back. This page checks again by itself."
+            style={{ marginBottom: 16 }}
+          />
+        ) : (
+          error && <Alert type="error" showIcon message={describeError(error, "The Document Portal could not be loaded. Check your connection and try again.")} style={{ marginBottom: 16 }} />
+        )}
         <ClosedBanner state={room?.roomState} />
         {launch?.preview && <PreviewBanner launch={launch} />}
         <Row gutter={[20, 20]}>
@@ -1249,16 +1263,30 @@ function PreviewBanner({ launch }) {
  * The public link may be held until the portal opens (Admin › System
  * Settings; server/modules/portal/services/portalSettings launchState):
  * visitors then see ComingSoon. Asked again every minute, so the page opens
- * by itself on the day. If the question fails, the portal is shown — the
- * server still refuses everything while the link is held.
+ * by itself on the day.
+ *
+ * If the question cannot be answered — the office server is off or offline
+ * (shared/serverStatus) — the visitor is told so (PortalUnavailable) after one
+ * try, instead of being shown a portal that cannot work. The page checks
+ * again by itself, and opens as soon as the server answers.
  */
 export default function DocumentPortal() {
   const { token } = antdTheme.useToken();
-  const { data: launch, isLoading } = useQuery({ queryKey: ["portal", "launch"], queryFn: fetchLaunch, refetchInterval: 60000, retry: 1 });
+  const { data: launch, isLoading, error: launchError, isFetching, refetch } = useQuery({ queryKey: ["portal", "launch"], queryFn: fetchLaunch, refetchInterval: 60000, retry: 0 });
+  const { down, checking } = useServerStatus();
   if (isLoading) {
     return (
       <div className="portal-page" style={{ background: token.colorBgLayout, alignItems: "center", justifyContent: "center" }}>
         <Spin size="large" />
+      </div>
+    );
+  }
+  if (!launch && (down || looksUnreachable(launchError))) {
+    const retry = () => checkServer().then((up) => (up ? refetch() : null));
+    return (
+      <div className="portal-page" style={{ background: token.colorBgLayout, color: token.colorText }}>
+        <TopBar />
+        <PortalUnavailable onRetry={retry} retrying={checking || isFetching} />
       </div>
     );
   }

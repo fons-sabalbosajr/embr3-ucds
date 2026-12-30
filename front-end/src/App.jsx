@@ -17,6 +17,8 @@ import HomeResetPassword from './HomeResetPassword';
 import { ROUTES, SITE_BASE } from './config/routes';
 import axios from 'axios';
 import PageLoading from './shared/components/PageLoading';
+import ServerStatusBanner from './shared/components/ServerStatusBanner';
+import { reportFailure } from './shared/serverStatus';
 
 // The signed-in application: its own chunk, so the landing and sign-in pages do
 // not carry it. On 4 Nov 2026 it made them download 4.2 MB (1.3 MB compressed).
@@ -36,6 +38,9 @@ axios.defaults.withCredentials = true;
 axios.interceptors.response.use(
   (response) => response,
   (error) => {
+    // The server not answering at all (the office offline): say so on every
+    // screen instead of leaving it to spin (shared/serverStatus).
+    reportFailure(error);
     const code = error?.response?.data?.code;
     const onPicker = window.location.pathname === ROUTES.selectYear;
     if ((code === 'NO_ACTIVE_YEAR' || code === 'YEAR_FORBIDDEN') && !onPicker) {
@@ -160,6 +165,7 @@ function App() {
         <YearProvider>
           <RouterProvider router={router} />
         </YearProvider>
+        <ServerStatusBanner />
       </AntdApp>
     </ThemeProvider>
   );

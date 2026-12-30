@@ -579,3 +579,16 @@ body[data-theme="dark"] {
 .swal2-container {
   z-index: 4000 !important;
 }
+
+/* "E-Universe cannot reach its server" (shared/components/ServerStatusBanner):
+   pinned to the bottom of the window, above everything, on every screen. */
+.server-status-banner {
+  position: fixed;
+  left: 50%;
+  bottom: 16px;
+  transform: translateX(-50%);
+  width: min(720px, calc(100vw - 24px));
+  z-index: 2100;
+  box-shadow: 0 8px 28px rgba(0, 0, 0, 0.18);
+  border-radius: 8px;
+}
